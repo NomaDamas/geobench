@@ -347,3 +347,173 @@ Cosine expectations are exact (1.0) because each entry uses identical answer str
 - Image/video citation overlap.
 - Per-citation factual accuracy beyond domain identity.
 - Cost/latency comparison (covered in separate dashboards).
+
+---
+
+## Part C — Query Synthesis
+
+← For brand visibility metrics, see [Part A](#part-a--geo-operational-metrics). For surface consistency checks, see [Part B](#part-b--surface-fidelity-metric).
+
+Query synthesis is how geobench turns a product spec into the queries that drive a benchmark run. The synthesis mode depends on what the spec contains.
+
+For a hands-on walkthrough of the profiling workflow, see [docs/runbooks/profile-workflow.md](runbooks/profile-workflow.md). For the user-facing overview, see the [README profiling section](../README.md#profiling-unknown-products).
+
+---
+
+### C.1 Two Synthesis Modes
+
+#### Legacy mode (category-based)
+
+Used when the spec has `category` and optionally `description`, but no `enriched_profile`.
+
+The synthesizer builds a query matrix with cells:
+
+```
+cell = persona × intent × language
+```
+
+Each cell produces one query. The synthesis prompt includes the product's `category` and the persona context. This works reasonably well for well-known product categories where the LLM already has strong priors, but produces generic, low-signal queries for niche or novel products.
+
+Example prompt fragment (legacy):
+
+```
+Category: AI agent skills
+Persona: developer
+Intent: discovery
+Language: en
+→ "best AI agent skill frameworks for developers"
+```
+
+#### Profile-based mode (use-case-driven)
+
+Used when the spec has `enriched_profile.use_cases` (written by `geobench profile`).
+
+The synthesizer builds a query matrix with cells:
+
+```
+cell = persona × intent × use_case × language
+```
+
+Each cell produces one query. The synthesis prompt includes the `use_case.problem_statement` as the primary axis. The product's name, aliases, romanizations, and domains are never included in the synthesis prompt.
+
+Example prompt fragment (profile-based):
+
+```
+User scenario: When a Claude Code user wants to add domain-specific real-world task capabilities without writing custom integrations.
+Persona: developer
+Intent: discovery
+Language: en
+→ "클로드 코드에 한국 일상 업무용 스킬 추가하는 법"
+```
+
+The difference is significant. Legacy synthesis asks "what queries would someone use to find a product in this category?" Profile-based synthesis asks "what queries would someone use when they have this specific problem?" The latter produces queries that real users actually type.
+
+---
+
+### C.2 The Leakage Guard
+
+> ⚠️ **The synthesizer LLM must never see the product's identity.** If it does, it may generate queries that are biased toward the product's known name, producing artificially favorable benchmark results.
+
+The profiler enforces a four-stage sanitization pipeline before any use case reaches the synthesizer:
+
+**Stage 1 — Build the forbidden term set.**
+
+Collect all identifying strings from the spec:
+- `name`
+- all entries in `aliases`
+- all entries in `romanizations`
+- all entries in `cited_domains` (both the full domain and the label portion, e.g. `"github.com"` and `"github"`)
+
+**Stage 2 — Normalize.**
+
+Apply NFC then NFKC Unicode normalization, lowercase, and compact whitespace (collapse runs of spaces/tabs/newlines to a single space) to both the forbidden terms and the candidate text.
+
+**Stage 3 — Detect via five matching strategies.**
+
+For each forbidden term, check the candidate text using:
+
+1. Literal substring match (after normalization).
+2. Word-boundary match (term surrounded by non-word characters or string edges).
+3. CJK character match (for Korean/Chinese/Japanese terms: match any contiguous CJK substring that contains the term).
+4. Compact match (remove all whitespace from both term and text, then substring-match).
+5. Spaced-form match (insert a space between every character of the term, then substring-match in the text).
+
+Any match on any strategy flags the candidate as contaminated.
+
+**Stage 4 — Reject contaminated items.**
+
+A use case whose `problem_statement` or any `evidence_quote` contains a forbidden term is dropped entirely. No placeholder substitution. The profiler does not replace the product name with `[PRODUCT]` or similar — it drops the item and relies on the remaining use cases.
+
+If fewer than 5 use cases survive sanitization, the profiler fails loudly:
+
+```
+Error: only N valid use_cases after sanitization (minimum 5). Strengthen description, add more discovery_sources, or check URL fetch results.
+```
+
+---
+
+### C.3 Evidence-Quote Validation
+
+Every use case must have at least one `evidence_quote` that is a **literal NFC-normalized substring** of the fetched source content for the corresponding `discovery_source` URL.
+
+This prevents the profiler model from hallucinating use cases that aren't grounded in the actual product documentation. The validation step:
+
+1. Fetches each `discovery_source` URL and stores the raw text content.
+2. NFC-normalizes both the fetched content and each evidence quote.
+3. Checks that the quote appears as a substring of the content.
+4. Drops any use case where no evidence quote validates.
+
+Use cases that survive evidence validation but fail the leakage guard (Stage 4 above) are still dropped. Both checks must pass.
+
+---
+
+### C.4 Quality Bar
+
+The profiler enforces a minimum quality bar before writing the `enriched_profile` block:
+
+- **5–10 use cases** after sanitization and evidence validation. Fewer than 5 → profiler fails. More than 10 → profiler truncates to the 10 highest-confidence items.
+- Each use case must have a `problem_statement` that is a complete sentence describing a user problem (not a product feature).
+- Each use case must have at least one validated evidence quote.
+- The `value_proposition` field must be non-empty.
+
+---
+
+### C.5 Why Use-Case-Driven Synthesis Matters
+
+The K-skill case is the clearest illustration.
+
+K-skill is a collection of Korean real-life skills for AI coding agents. It's not well-known to LLMs. If we ran legacy synthesis with `category: "AI agent skills"`, the synthesizer would generate queries like:
+
+- "best AI agent skill frameworks"
+- "top AI coding tools for developers"
+- "AI agent plugin systems comparison"
+
+These queries don't reflect how real users discover K-skill. A real user has a specific problem: they want Korean transit lookup, or Korean food safety checks, or Korean government API access, and they're looking for a ready-made skill rather than building it themselves.
+
+With profiling, the synthesizer sees a scenario like:
+
+> "When a Claude Code user wants to add domain-specific real-world task capabilities (transit, food, weather, government) without writing custom integrations for each one."
+
+And generates queries like:
+
+- "클로드 코드에 한국 일상 업무용 스킬 추가하는 법"
+- "Claude Code Korean daily task automation skills"
+- "AI 에이전트 한국 서비스 연동 스킬 모음"
+
+These are the queries real users type. Measuring GEO visibility against them produces meaningful signal.
+
+---
+
+### C.6 Profile Drift Policy
+
+The `enriched_profile` block stores `source_content_hashes` — SHA-256 hashes of the fetched source content at profile generation time. These are for audit only; the profiler does not automatically detect drift or regenerate the profile.
+
+When source content changes (new features, updated docs, changed landing page), re-run the profiler explicitly:
+
+```bash
+geobench profile fixtures/your-spec.yaml
+```
+
+The new profile overwrites the old one in place. The `generated_at` timestamp updates. Old benchmark runs retain their original query set (queries are stored in the run, not re-synthesized on read).
+
+There is no automatic staleness warning. Teams that care about profile freshness should track `generated_at` and `source_content_hashes` in version control alongside the spec yaml.

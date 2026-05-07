@@ -45,6 +45,22 @@ const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
   openrouter: openrouterAdapter,
 };
 
+export function assertProfileReadyForBench(spec: {
+  discovery_sources?: string[];
+  enriched_profile?: unknown;
+}): void {
+  if (
+    spec.discovery_sources !== undefined &&
+    spec.discovery_sources.length > 0 &&
+    spec.enriched_profile === undefined
+  ) {
+    throw new ValidationError(
+      "Spec declares discovery_sources but has no enriched_profile. Run `geobench profile <spec>` first to generate the profile.",
+      { path: ["enriched_profile"], received: undefined },
+    );
+  }
+}
+
 function parseProviderList(raw: string | undefined): ProviderId[] {
   if (raw === undefined || raw.trim().length === 0) {
     return [...ALL_PROVIDER_IDS];
@@ -244,6 +260,7 @@ export const benchCommand = defineCommand({
       }
 
       const product = await loadProductSpec(args.product);
+      assertProfileReadyForBench(product);
       const providers = parseProviderList(args.providers);
       const mode = parseMode(args.mode);
       const maxCostUsd = parseFloatOrUndefined(
@@ -338,6 +355,7 @@ export const resumeCommand = defineCommand({
   async run({ args }) {
     try {
       const product = await loadProductSpec(args.product);
+      assertProfileReadyForBench(product);
       const providers = parseProviderList(args.providers);
       const mode = parseMode(args.mode);
       const maxCostUsd = parseFloatOrUndefined(args["max-cost"], "max-cost");
@@ -394,6 +412,7 @@ export const estimateCommand = defineCommand({
   async run({ args }) {
     try {
       const product = await loadProductSpec(args.product);
+      assertProfileReadyForBench(product);
       const providers = parseProviderList(args.providers);
       const queryCount = parseIntOrUndefined(args.queries, "queries");
 

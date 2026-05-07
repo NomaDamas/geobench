@@ -7,6 +7,7 @@ import { dbCommand } from "./db";
 import { diffCommand } from "./diff";
 import { probeCommand } from "./probe";
 import { probeAgentsCommand } from "./probe-agents-cmd";
+import { profileCommand } from "./profile";
 import { triangulateCommand } from "./triangulate";
 
 export const main = defineCommand({
@@ -19,6 +20,7 @@ export const main = defineCommand({
     bench: benchCommand,
     resume: resumeCommand,
     estimate: estimateCommand,
+    profile: profileCommand,
     diff: diffCommand,
     probe: probeCommand,
     "probe-agents": probeAgentsCommand,

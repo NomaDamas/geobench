@@ -105,6 +105,80 @@ Pass threshold: median provider Jaccard ≥ 0.70 AND median provider cosine ≥ 
 
 Run via `geobench triangulate ...` to compare API vs CLI vs browser surfaces.
 
+## Profiling unknown products
+
+Most products aren't well-known to LLMs. If you run `geobench bench` on a niche product with only `category: "AI agent skills"`, the synthesizer generates generic queries like "best AI tools" — useless for measuring real GEO visibility. Profiling fixes this by extracting a use-case-driven understanding of what user problems the product actually solves.
+
+The profiler fetches your product's public pages, extracts use cases with evidence quotes, sanitizes out any identifying information, and writes an `enriched_profile` block back to your spec yaml. The synthesizer then uses those use cases as its primary axis instead of `category`.
+
+> ⚠️ **Leakage guard**: the synthesizer LLM never sees the product's name, aliases, romanizations, or domains. Only anonymized use-case scenarios reach the synthesis prompt. See [docs/methodology.md — Part C](docs/methodology.md#part-c--query-synthesis) for the full sanitization pipeline.
+
+### The profiling flow
+
+**1. Add `discovery_sources` to your spec yaml.**
+
+```yaml
+name: "Your Product Name"
+aliases: ["Alias1"]
+cited_domains: ["yourproduct.com"]
+target_languages: ["en", "ko"]
+discovery_sources:
+  - "https://github.com/your-org/your-repo"
+  - "https://yourproduct.com"
+description: "Optional: a sentence or two about what the product does. Richer context improves use-case extraction."
+```
+
+**2. Run the profiler.**
+
+```bash
+geobench profile fixtures/your-spec.yaml
+```
+
+The profiler fetches each URL, extracts use cases with evidence quotes, validates quotes against source content, sanitizes product identifiers, and writes the result back to the yaml.
+
+**3. Inspect the new `enriched_profile` block.**
+
+```yaml
+enriched_profile:
+  generated_at: "2026-05-07T10:00:00Z"
+  profiler_model: "gpt-4o"
+  value_proposition: "Helps users find and operate specialized AI-agent capabilities..."
+  use_cases:
+    - problem_statement: "When a Claude Code user wants to add domain-specific real-world task capabilities without writing custom integrations."
+      audience: "AI coding agent users seeking ready-made skills"
+      evidence_quotes:
+        - "real-world task"
+        - "AI agents"
+      confidence: 0.9
+      language: "en"
+    - problem_statement: "한국에서 일상 업무 자동화를 원하지만 영어 위주 AI 도구로는 한계가 있을 때..."
+      audience: "Korean-speaking productivity users"
+      evidence_quotes:
+        - "한국 실생활"
+      confidence: 0.85
+      language: "ko"
+```
+
+Check that you have 5–10 use cases, each with an anonymized `problem_statement` (no product name), and that the evidence quotes look like real phrases from your source pages.
+
+**4. Run bench as usual.**
+
+```bash
+geobench bench fixtures/your-spec.yaml --providers openai --tier cheap
+```
+
+The synthesizer now generates queries shaped around real user scenarios rather than category keywords.
+
+### Failure hint
+
+If you run `geobench bench` on a spec that has `discovery_sources` but no `enriched_profile`, the command fails with:
+
+```
+Error: spec has discovery_sources but no enriched_profile. Run `geobench profile` first.
+```
+
+For a full step-by-step walkthrough including dry-run, cost estimation, and troubleshooting, see [docs/runbooks/profile-workflow.md](docs/runbooks/profile-workflow.md).
+
 ## Multi-Surface Setup
 
 ### Model Tiers

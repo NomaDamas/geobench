@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import { openaiAdapter } from "../providers/openai";
-import type { ProductSpec } from "../types/product";
+import type { ProductSpec, UseCase } from "../types/product";
 import type { Query, QuerySet } from "../types/query";
 import { containsCharLevel, normalizeForMatch } from "../utils/cjk";
 import { INTENT_TEMPLATES, type IntentTemplate } from "./intents";
@@ -19,6 +19,7 @@ type SynthesisCell = {
   persona: Persona;
   intent: IntentTemplate;
   language: string;
+  use_case?: UseCase;
 };
 
 export async function synthesizeQueries(
@@ -71,16 +72,32 @@ function selectCells(
   const personas = selectById(PERSONAS, options.personas, "persona");
   const intents = selectById(INTENT_TEMPLATES, options.intents, "intent");
   const languages = options.languages ?? spec.target_languages;
+  const useCases = spec.enriched_profile?.use_cases ?? [];
   const limit = options.queryCount ?? Number.POSITIVE_INFINITY;
   const cells: SynthesisCell[] = [];
 
-  for (const persona of personas) {
-    for (const intent of intents) {
-      for (const language of languages) {
-        if (cells.length >= limit) {
-          return cells;
+  if (useCases.length > 0) {
+    outer: for (const useCase of useCases) {
+      for (const persona of personas) {
+        for (const intent of intents) {
+          for (const language of languages) {
+            if (cells.length >= limit) {
+              break outer;
+            }
+            cells.push({ persona, intent, language, use_case: useCase });
+          }
         }
-        cells.push({ persona, intent, language });
+      }
+    }
+  } else {
+    outer: for (const persona of personas) {
+      for (const intent of intents) {
+        for (const language of languages) {
+          if (cells.length >= limit) {
+            break outer;
+          }
+          cells.push({ persona, intent, language });
+        }
       }
     }
   }
@@ -107,6 +124,45 @@ function selectById<T extends { id: string }>(
 }
 
 function buildPrompt(spec: ProductSpec, cell: SynthesisCell): string {
+  if (cell.use_case !== undefined) {
+    return buildUseCasePrompt(cell);
+  }
+  return buildLegacyPrompt(spec, cell);
+}
+
+function buildUseCasePrompt(cell: SynthesisCell): string {
+  if (cell.use_case === undefined) {
+    throw new Error("Use-case synthesis path requires a use_case cell.");
+  }
+
+  return [
+    `Language: ${cell.language}`,
+    `User scenario: ${cell.use_case.problem_statement}`,
+    `User type: ${cell.persona.description}`,
+    `Query intent: ${cell.intent.name}`,
+    "",
+    "Generate one natural search query this user would type into an AI assistant or search engine.",
+    "The query should be about finding a solution to the scenario, not about a named product.",
+    "Do not mention any specific product, brand, company, website, domain, or alias.",
+    "Avoid generic category-only wording; include the concrete problem from the scenario.",
+    "Return only the query text.",
+    "",
+    "Examples:",
+    'Bad: "What is the best developer tool?"',
+    'Good: "Claude Code에서 특정 업무 자동화 기능을 직접 만들지 않고 추가하는 방법"',
+    "",
+    'Bad: "Compare AI agent products"',
+    'Good: "AI 에이전트에 한국 실생활 업무 기능을 붙일 때 쓸 수 있는 방법 비교"',
+  ].join("\n");
+}
+
+function buildLegacyPrompt(spec: ProductSpec, cell: SynthesisCell): string {
+  if (spec.category === undefined) {
+    throw new Error(
+      "Legacy synthesis path requires spec.category. Provide enriched_profile.use_cases instead.",
+    );
+  }
+
   const template = templateForLanguage(cell.intent, cell.language)
     .replaceAll("{category}", spec.category)
     .replaceAll("{persona_context}", cell.persona.description);

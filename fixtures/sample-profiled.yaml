@@ -1,0 +1,70 @@
+# Sample spec with hand-authored enriched_profile.
+# Generated normally by `geobench profile`. The enriched_profile block below
+# is hand-authored for documentation purposes; in practice, run:
+#   geobench profile fixtures/sample-profiled.yaml
+# to regenerate it from discovery_sources.
+
+name: "K-skill"
+aliases: ["K Skill", "케이스킬"]
+romanizations: ["KSkill"]
+category: "AI agent skills"
+description: "A collection of Korean real-life skills for AI coding agents"
+cited_domains: ["nomadamas.org", "github.com"]
+target_languages: ["ko", "en"]
+target_audience:
+  - "Korean Claude Code users"
+  - "AI agent power users in Korea"
+
+discovery_sources:
+  - "https://github.com/nomadamas/k-skill"
+  - "https://nomadamas.org/k-skill"
+
+enriched_profile:
+  generated_at: "2026-05-07T10:00:00Z"
+  profiler_model: "gpt-4o"
+  source_content_hashes:
+    - "abc123def456hashplaceholder1"
+    - "def789ghi012hashplaceholder2"
+  value_proposition: "Helps users find and operate specialized AI-agent capabilities for a Korean-language daily-life workflow without building each integration from scratch."
+  use_cases:
+    - problem_statement: "When a Claude Code user wants to add domain-specific real-world task capabilities (transit, food, weather, government) without writing custom integrations for each one."
+      audience: "AI coding agent users seeking ready-made skills"
+      evidence_quotes:
+        - "real-world task"
+        - "AI agents"
+      confidence: 0.9
+      language: "en"
+    - problem_statement: "한국에서 일상 업무 자동화를 원하지만 영어 위주 AI 도구로는 한계가 있을 때 한국어와 한국 시스템에 특화된 도구를 찾는 경우."
+      audience: "Korean-speaking productivity users"
+      evidence_quotes:
+        - "한국 실생활"
+      confidence: 0.85
+      language: "ko"
+    - problem_statement: "When a developer wants to install pre-built AI agent skills from a curated registry rather than building integrations one by one."
+      audience: "Developers integrating AI assistants into workflows"
+      evidence_quotes:
+        - "curated"
+        - "skills"
+      confidence: 0.88
+      language: "en"
+    - problem_statement: "AI 에이전트에게 한국 정부 기관 API, 대중교통 정보, 음식 검색 같은 한국 특화 기능을 붙이고 싶을 때 사용할 수 있는 옵션을 찾는 경우."
+      audience: "Korean engineers building agent integrations"
+      evidence_quotes:
+        - "한국"
+      confidence: 0.85
+      language: "ko"
+    - problem_statement: "When a power user evaluates whether existing AI agent toolkits cover Korean-specific use cases like local transit lookup, restaurant search, or document parsing."
+      audience: "AI tooling evaluators in Korean market"
+      evidence_quotes:
+        - "skills"
+      confidence: 0.8
+      language: "en"
+  target_audience:
+    - segment: "Korean Claude Code users adding daily-life automation"
+      pains:
+        - "Lack of pre-built integrations for Korean services"
+        - "Building each API integration manually is time-consuming"
+    - segment: "AI agent developers in Korean market"
+      pains:
+        - "No curated registry of Korean-specific skills"
+        - "Wanting domain-specific capabilities without custom development"
