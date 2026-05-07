@@ -1,0 +1,21 @@
+{
+  "id": "chatcmpl_01xaibasic",
+  "object": "chat.completion",
+  "created": 1746316804,
+  "model": "grok-3-mini",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Galaxy S25 is Samsung's flagship phone for 2025."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 11,
+    "total_tokens": 31
+  }
+}

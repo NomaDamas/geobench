@@ -1,0 +1,64 @@
+{
+  "$schema_note": "Hand-computed expected fidelity scores for unit-testing the fidelity scorer. Jaccard is exact (citation set algebra). Cosine is exact only when target_answer === baseline_answer (cosine of identical normalized embedding = 1.0). expected_score = 0.6 * expected_jaccard + 0.4 * expected_cosine.",
+  "entries": [
+    {
+      "id": "syn-001",
+      "description": "Identical citations and identical answers — perfect fidelity.",
+      "target_citations": ["samsung.com", "apple.com"],
+      "baseline_citations": ["samsung.com", "apple.com"],
+      "target_answer": "삼성 갤럭시 S25는 최신 플래그십 스마트폰이다.",
+      "baseline_answer": "삼성 갤럭시 S25는 최신 플래그십 스마트폰이다.",
+      "expected_jaccard": 1.0,
+      "expected_cosine": 1.0,
+      "expected_score": 1.0
+    },
+    {
+      "id": "syn-002",
+      "description": "One overlap of three (samsung.com); identical answers. Jaccard = 1/3 ≈ 0.333.",
+      "target_citations": ["samsung.com", "apple.com"],
+      "baseline_citations": ["samsung.com", "lg.com"],
+      "target_answer": "삼성 갤럭시 S25를 추천합니다.",
+      "baseline_answer": "삼성 갤럭시 S25를 추천합니다.",
+      "expected_jaccard": 0.3333333333333333,
+      "expected_cosine": 1.0,
+      "expected_score": 0.6
+    },
+    {
+      "id": "syn-003",
+      "description": "Disjoint citations; identical answers. Jaccard = 0/4 = 0.",
+      "target_citations": ["apple.com", "google.com"],
+      "baseline_citations": ["samsung.com", "lg.com"],
+      "target_answer": "Apple iPhone 16 is the best smartphone of 2026.",
+      "baseline_answer": "Apple iPhone 16 is the best smartphone of 2026.",
+      "expected_jaccard": 0.0,
+      "expected_cosine": 1.0,
+      "expected_score": 0.4
+    },
+    {
+      "id": "syn-004",
+      "description": "Single shared domain; identical answers. Jaccard = 1/1 = 1.0.",
+      "target_citations": ["nongshim.com"],
+      "baseline_citations": ["nongshim.com"],
+      "target_answer": "농심 신라면이 가장 인기 있는 라면입니다.",
+      "baseline_answer": "농심 신라면이 가장 인기 있는 라면입니다.",
+      "expected_jaccard": 1.0,
+      "expected_cosine": 1.0,
+      "expected_score": 1.0
+    },
+    {
+      "id": "syn-005",
+      "description": "Domain normalization stress — protocol/www stripping should map 'https://www.samsung.com' to 'samsung.com'. After normalization: target = {samsung.com, samsung.co.kr, apple.com}, baseline = {samsung.com, samsung.co.kr, lg.com}. Intersection = 2, union = 4, Jaccard = 0.5.",
+      "target_citations": [
+        "https://www.samsung.com",
+        "samsung.co.kr",
+        "apple.com"
+      ],
+      "baseline_citations": ["samsung.com", "samsung.co.kr", "lg.com"],
+      "target_answer": "삼성 갤럭시는 한국의 대표적인 스마트폰 브랜드입니다.",
+      "baseline_answer": "삼성 갤럭시는 한국의 대표적인 스마트폰 브랜드입니다.",
+      "expected_jaccard": 0.5,
+      "expected_cosine": 1.0,
+      "expected_score": 0.7
+    }
+  ]
+}

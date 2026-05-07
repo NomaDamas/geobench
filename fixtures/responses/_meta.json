@@ -1,0 +1,50 @@
+[
+  {
+    "fixture": "openai/mention-with-citation.json",
+    "expected_hit": true,
+    "expected_citations": 1,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "openai/no-mention.json",
+    "expected_hit": false,
+    "expected_citations": 0,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "openai/refused.json",
+    "expected_hit": false,
+    "expected_citations": 0,
+    "expected_response_status": "refused"
+  },
+  {
+    "fixture": "anthropic/mention-with-citation.json",
+    "expected_hit": true,
+    "expected_citations": 1,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "google/grounded.json",
+    "expected_hit": true,
+    "expected_citations": 1,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "perplexity/with-citations.json",
+    "expected_hit": true,
+    "expected_citations": 1,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "xai/basic.json",
+    "expected_hit": true,
+    "expected_citations": 0,
+    "expected_response_status": "success"
+  },
+  {
+    "fixture": "openrouter/basic.json",
+    "expected_hit": false,
+    "expected_citations": 0,
+    "expected_response_status": "success"
+  }
+]

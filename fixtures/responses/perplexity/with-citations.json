@@ -1,0 +1,31 @@
+{
+  "id": "chatcmpl_01perplexitycite",
+  "object": "chat.completion",
+  "created": 1746316803,
+  "model": "sonar-pro",
+  "citations": [
+    "https://www.samsung.com/kr/smartphones/galaxy-s25/"
+  ],
+  "search_results": [
+    {
+      "url": "https://www.samsung.com/kr/smartphones/galaxy-s25/",
+      "title": "Galaxy S25 | Samsung Korea",
+      "snippet": "삼성 Galaxy S25는 2025년 플래그십 스마트폰입니다."
+    }
+  ],
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "삼성은 Galaxy S25를 최신 플래그십으로 소개합니다."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 28,
+    "completion_tokens": 14,
+    "total_tokens": 42
+  }
+}

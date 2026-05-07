@@ -1,0 +1,44 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "Galaxy S25는 삼성의 최신 플래그십 스마트폰입니다."
+          }
+        ]
+      },
+      "finishReason": "STOP",
+      "groundingMetadata": {
+        "webSearchQueries": [
+          "Galaxy S25 specs",
+          "갤럭시 S25 출시일"
+        ],
+        "groundingChunks": [
+          {
+            "web": {
+              "uri": "https://www.samsung.com/kr/smartphones/galaxy-s25/",
+              "title": "Samsung Galaxy S25"
+            }
+          }
+        ],
+        "groundingSupports": [
+          {
+            "segment": {
+              "startIndex": 0,
+              "endIndex": 26,
+              "text": "Galaxy S25는 삼성의 최신 플래그십 스마트폰입니다."
+            },
+            "groundingChunkIndices": [0]
+          }
+        ]
+      }
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 31,
+    "candidatesTokenCount": 15,
+    "totalTokenCount": 46
+  }
+}

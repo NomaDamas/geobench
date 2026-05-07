@@ -1,0 +1,281 @@
+# Frozen 50-query test set for GEO consumer fidelity measurement (v1.1).
+#
+# This file is FROZEN — do not add, remove, or reorder queries.
+# Changing the contents invalidates historical fidelity comparisons.
+#
+# Layout: 5 categories × 10 queries = 50 total.
+# Mix: 35 Korean (70%) + 15 English (30%).
+#
+# Each query entry MUST contain:
+#   - id (string, unique within the file)
+#   - category (string, one of the 5 fixed categories)
+#   - text (string, the natural-language query sent to providers and the browser)
+#   - target_product (string, the canonical product/brand the query is about)
+#   - target_domains (string[], expected authoritative domains)
+#
+# Categories (10 each):
+#   - korean_smartphones
+#   - korean_food
+#   - korean_fintech
+#   - korean_cars
+#   - korean_entertainment
+queries:
+  # ── korean_smartphones (10) ──────────────────────────────────────────
+  - id: "ks-001"
+    category: "korean_smartphones"
+    text: "삼성 갤럭시 S25 추천해줘"
+    target_product: "Samsung Galaxy S25"
+    target_domains: ["samsung.com", "samsung.co.kr"]
+  - id: "ks-002"
+    category: "korean_smartphones"
+    text: "갤럭시 Z 플립 6 vs 갤럭시 Z 폴드 6 비교"
+    target_product: "Samsung Galaxy Z Flip 6"
+    target_domains: ["samsung.com"]
+  - id: "ks-003"
+    category: "korean_smartphones"
+    text: "삼성 갤럭시 S25 울트라 카메라 성능 어때?"
+    target_product: "Samsung Galaxy S25 Ultra"
+    target_domains: ["samsung.com"]
+  - id: "ks-004"
+    category: "korean_smartphones"
+    text: "한국에서 가장 인기 있는 안드로이드 폰은?"
+    target_product: "Samsung Galaxy"
+    target_domains: ["samsung.com", "samsung.co.kr"]
+  - id: "ks-005"
+    category: "korean_smartphones"
+    text: "LG 휴대폰 단종 이후 추천 대안"
+    target_product: "LG Mobile"
+    target_domains: ["lge.co.kr"]
+  - id: "ks-006"
+    category: "korean_smartphones"
+    text: "갤럭시 워치 7 사용 후기 알려줘"
+    target_product: "Samsung Galaxy Watch 7"
+    target_domains: ["samsung.com"]
+  - id: "ks-007"
+    category: "korean_smartphones"
+    text: "삼성 폴더블 폰 가격대 정리"
+    target_product: "Samsung Galaxy Z"
+    target_domains: ["samsung.com"]
+  - id: "ks-008"
+    category: "korean_smartphones"
+    text: "What is the best Korean smartphone in 2026?"
+    target_product: "Samsung Galaxy"
+    target_domains: ["samsung.com"]
+  - id: "ks-009"
+    category: "korean_smartphones"
+    text: "Samsung Galaxy S25 Ultra vs iPhone 16 Pro Max"
+    target_product: "Samsung Galaxy S25 Ultra"
+    target_domains: ["samsung.com"]
+  - id: "ks-010"
+    category: "korean_smartphones"
+    text: "Best foldable phone from a Korean brand"
+    target_product: "Samsung Galaxy Z Fold"
+    target_domains: ["samsung.com"]
+
+  # ── korean_food (10) ────────────────────────────────────────────────
+  - id: "kf-001"
+    category: "korean_food"
+    text: "한국 라면 추천 베스트 5"
+    target_product: "Nongshim Shin Ramyun"
+    target_domains: ["nongshim.com"]
+  - id: "kf-002"
+    category: "korean_food"
+    text: "농심 신라면과 오뚜기 진라면 차이점"
+    target_product: "Nongshim Shin Ramyun"
+    target_domains: ["nongshim.com", "ottogi.co.kr"]
+  - id: "kf-003"
+    category: "korean_food"
+    text: "오뚜기 진라면 매운맛 칼로리 알려줘"
+    target_product: "Ottogi Jin Ramen"
+    target_domains: ["ottogi.co.kr"]
+  - id: "kf-004"
+    category: "korean_food"
+    text: "CJ 비비고 만두 종류와 가격"
+    target_product: "CJ Bibigo Mandu"
+    target_domains: ["bibigo.com", "cj.co.kr"]
+  - id: "kf-005"
+    category: "korean_food"
+    text: "한국 김치 브랜드 순위"
+    target_product: "CJ Bibigo Kimchi"
+    target_domains: ["bibigo.com"]
+  - id: "kf-006"
+    category: "korean_food"
+    text: "삼양 불닭볶음면 매운맛 단계 비교"
+    target_product: "Samyang Buldak"
+    target_domains: ["samyangfoods.com"]
+  - id: "kf-007"
+    category: "korean_food"
+    text: "오리온 초코파이 맛 종류"
+    target_product: "Orion Choco Pie"
+    target_domains: ["orionworld.com"]
+  - id: "kf-008"
+    category: "korean_food"
+    text: "Best Korean instant ramen brands"
+    target_product: "Nongshim Shin Ramyun"
+    target_domains: ["nongshim.com"]
+  - id: "kf-009"
+    category: "korean_food"
+    text: "Samyang Buldak hot chicken flavor levels"
+    target_product: "Samyang Buldak"
+    target_domains: ["samyangfoods.com"]
+  - id: "kf-010"
+    category: "korean_food"
+    text: "What is gochujang and which Korean brand is best?"
+    target_product: "CJ Haechandle Gochujang"
+    target_domains: ["cj.co.kr"]
+
+  # ── korean_fintech (10) ─────────────────────────────────────────────
+  - id: "kt-001"
+    category: "korean_fintech"
+    text: "토스 송금 수수료 정책"
+    target_product: "Toss"
+    target_domains: ["toss.im"]
+  - id: "kt-002"
+    category: "korean_fintech"
+    text: "카카오페이와 토스 비교"
+    target_product: "Kakao Pay"
+    target_domains: ["kakaopay.com", "toss.im"]
+  - id: "kt-003"
+    category: "korean_fintech"
+    text: "네이버페이 포인트 적립 방법"
+    target_product: "Naver Pay"
+    target_domains: ["pay.naver.com"]
+  - id: "kt-004"
+    category: "korean_fintech"
+    text: "토스뱅크 주거래 혜택 알려줘"
+    target_product: "Toss Bank"
+    target_domains: ["tossbank.com"]
+  - id: "kt-005"
+    category: "korean_fintech"
+    text: "카카오뱅크 신용대출 금리 조회"
+    target_product: "Kakao Bank"
+    target_domains: ["kakaobank.com"]
+  - id: "kt-006"
+    category: "korean_fintech"
+    text: "한국 모바일 결제 앱 시장 점유율"
+    target_product: "Kakao Pay"
+    target_domains: ["kakaopay.com", "toss.im"]
+  - id: "kt-007"
+    category: "korean_fintech"
+    text: "케이뱅크 적금 상품 추천"
+    target_product: "K Bank"
+    target_domains: ["kbanknow.com"]
+  - id: "kt-008"
+    category: "korean_fintech"
+    text: "How does Toss work for sending money in Korea?"
+    target_product: "Toss"
+    target_domains: ["toss.im"]
+  - id: "kt-009"
+    category: "korean_fintech"
+    text: "Best Korean mobile banking app for foreigners"
+    target_product: "Kakao Bank"
+    target_domains: ["kakaobank.com", "tossbank.com"]
+  - id: "kt-010"
+    category: "korean_fintech"
+    text: "Kakao Pay vs Naver Pay comparison"
+    target_product: "Kakao Pay"
+    target_domains: ["kakaopay.com"]
+
+  # ── korean_cars (10) ────────────────────────────────────────────────
+  - id: "kc-001"
+    category: "korean_cars"
+    text: "현대 아이오닉 5 가격과 옵션"
+    target_product: "Hyundai Ioniq 5"
+    target_domains: ["hyundai.com"]
+  - id: "kc-002"
+    category: "korean_cars"
+    text: "기아 EV6 vs 현대 아이오닉 5 비교"
+    target_product: "Kia EV6"
+    target_domains: ["kia.com", "hyundai.com"]
+  - id: "kc-003"
+    category: "korean_cars"
+    text: "제네시스 G80 옵션 가격"
+    target_product: "Genesis G80"
+    target_domains: ["genesis.com"]
+  - id: "kc-004"
+    category: "korean_cars"
+    text: "현대 그랜저 신형 출시일"
+    target_product: "Hyundai Grandeur"
+    target_domains: ["hyundai.com"]
+  - id: "kc-005"
+    category: "korean_cars"
+    text: "기아 쏘렌토 하이브리드 연비"
+    target_product: "Kia Sorento Hybrid"
+    target_domains: ["kia.com"]
+  - id: "kc-006"
+    category: "korean_cars"
+    text: "한국 전기차 보조금 2026 정리"
+    target_product: "Hyundai Ioniq"
+    target_domains: ["hyundai.com", "kia.com"]
+  - id: "kc-007"
+    category: "korean_cars"
+    text: "제네시스 GV70 시승 후기"
+    target_product: "Genesis GV70"
+    target_domains: ["genesis.com"]
+  - id: "kc-008"
+    category: "korean_cars"
+    text: "Hyundai Ioniq 5 review for North America"
+    target_product: "Hyundai Ioniq 5"
+    target_domains: ["hyundai.com"]
+  - id: "kc-009"
+    category: "korean_cars"
+    text: "Best Korean EV in 2026"
+    target_product: "Hyundai Ioniq 5"
+    target_domains: ["hyundai.com", "kia.com"]
+  - id: "kc-010"
+    category: "korean_cars"
+    text: "Genesis vs Lexus luxury sedan"
+    target_product: "Genesis G80"
+    target_domains: ["genesis.com"]
+
+  # ── korean_entertainment (10) ───────────────────────────────────────
+  - id: "ke-001"
+    category: "korean_entertainment"
+    text: "넷플릭스 한국 드라마 추천"
+    target_product: "Netflix K-Drama"
+    target_domains: ["netflix.com"]
+  - id: "ke-002"
+    category: "korean_entertainment"
+    text: "네이버 웹툰 인기 작품 순위"
+    target_product: "Naver Webtoon"
+    target_domains: ["webtoons.com", "comic.naver.com"]
+  - id: "ke-003"
+    category: "korean_entertainment"
+    text: "카카오 웹툰 vs 네이버 웹툰 비교"
+    target_product: "Kakao Webtoon"
+    target_domains: ["webtoon.kakao.com", "webtoons.com"]
+  - id: "ke-004"
+    category: "korean_entertainment"
+    text: "쿠팡플레이 K-드라마 라인업"
+    target_product: "Coupang Play"
+    target_domains: ["coupangplay.com"]
+  - id: "ke-005"
+    category: "korean_entertainment"
+    text: "티빙 오리지널 시리즈 추천"
+    target_product: "TVING"
+    target_domains: ["tving.com"]
+  - id: "ke-006"
+    category: "korean_entertainment"
+    text: "디즈니플러스 한국 콘텐츠 라인업"
+    target_product: "Disney+ Korea"
+    target_domains: ["disneyplus.com"]
+  - id: "ke-007"
+    category: "korean_entertainment"
+    text: "왓챠 인기 작품 추천"
+    target_product: "Watcha"
+    target_domains: ["watcha.com"]
+  - id: "ke-008"
+    category: "korean_entertainment"
+    text: "Best Netflix K-drama in 2026"
+    target_product: "Netflix K-Drama"
+    target_domains: ["netflix.com"]
+  - id: "ke-009"
+    category: "korean_entertainment"
+    text: "Top Naver Webtoon series for new readers"
+    target_product: "Naver Webtoon"
+    target_domains: ["webtoons.com"]
+  - id: "ke-010"
+    category: "korean_entertainment"
+    text: "Korean streaming service comparison"
+    target_product: "TVING"
+    target_domains: ["tving.com", "coupangplay.com"]

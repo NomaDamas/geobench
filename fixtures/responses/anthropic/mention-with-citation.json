@@ -1,0 +1,27 @@
+{
+  "id": "msg_01ANTHROPICCITE",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-3-7-sonnet-20250219",
+  "content": [
+    {
+      "type": "text",
+      "text": "갤럭시 S25는 삼성의 최신 플래그십 모델입니다.",
+      "citations": [
+        {
+          "type": "web_search_result",
+          "url": "https://www.samsung.com/kr/smartphones/galaxy-s25/",
+          "title": "Samsung Galaxy S25",
+          "cited_text": "Samsung Galaxy S25 is the latest flagship phone from Samsung."
+        }
+      ]
+    }
+  ],
+  "stop_reason": "end_turn",
+  "usage": {
+    "input_tokens": 34,
+    "output_tokens": 16,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0
+  }
+}

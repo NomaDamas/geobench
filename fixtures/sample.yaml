@@ -1,0 +1,8 @@
+name: "삼성 갤럭시 S25"
+aliases: ["삼성", "Samsung", "Galaxy", "갤럭시"]
+romanizations: ["Samsung", "Galaxy"]
+category: "smartphone"
+description: "Samsung's flagship Android smartphone for 2025"
+cited_domains: ["samsung.com", "samsung.co.kr"]
+target_languages: ["ko", "en"]
+target_audience: ["consumer", "tech-enthusiast"]

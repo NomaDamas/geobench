@@ -1,0 +1,46 @@
+{
+  "name": "geo-benchmark-utility",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "tsc": "bunx tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "bun test",
+    "build": "bun build src/cli/index.ts --outfile dist/geobench --target bun"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "latest",
+    "@ai-sdk/google": "latest",
+    "@ai-sdk/openai": "latest",
+    "@ai-sdk/perplexity": "latest",
+    "@ai-sdk/xai": "latest",
+    "@xenova/transformers": "latest",
+    "ai": "latest",
+    "cheerio": "^1.2.0",
+    "citty": "latest",
+    "es-hangul": "latest",
+    "js-yaml": "latest",
+    "kuromoji": "latest",
+    "p-limit": "latest",
+    "pino": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "latest",
+    "@tailwindcss/vite": "latest",
+    "@tanstack/react-query": "latest",
+    "@types/bun": "latest",
+    "@types/js-yaml": "latest",
+    "@types/kuromoji": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-router-dom": "latest",
+    "recharts": "latest",
+    "tailwindcss": "latest",
+    "vite": "latest"
+  }
+}

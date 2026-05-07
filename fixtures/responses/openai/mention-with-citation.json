@@ -1,0 +1,37 @@
+{
+  "id": "resp_01JOPENAIMENTIONCITE",
+  "object": "response",
+  "created_at": 1746316800,
+  "status": "completed",
+  "model": "gpt-4.1-mini",
+  "output": [
+    {
+      "type": "message",
+      "id": "msg_01",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "삼성 갤럭시 S25는 최신 플래그십 스마트폰으로 소개됩니다.",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "url": "https://www.samsung.com/kr/smartphones/galaxy-s25/",
+              "title": "Samsung Galaxy S25",
+              "start_index": 0,
+              "end_index": 6
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 42,
+    "output_tokens": 18,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 60
+  }
+}

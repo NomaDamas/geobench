@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "Fraunces", "Times New Roman", serif;
+
+  --color-canvas: #06080d;
+  --color-surface: #0d111a;
+  --color-surface-2: #131826;
+  --color-border: #1f2638;
+  --color-text: #e7ecf5;
+  --color-text-muted: #8a93a6;
+  --color-accent: #7af5c4;
+  --color-accent-warm: #ffb86b;
+  --color-accent-cool: #6aa9ff;
+  --color-danger: #ff5d6c;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+body {
+  background-image:
+    radial-gradient(1200px 600px at 10% -10%, rgba(122, 245, 196, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(106, 169, 255, 0.07), transparent 55%),
+    repeating-linear-gradient(0deg, transparent 0 31px, rgba(255, 255, 255, 0.015) 31px 32px);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.dash-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+
+.dash-grid-line {
+  stroke: var(--color-border);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes shimmer {
+  0% { opacity: 0.4; }
+  50% { opacity: 1; }
+  100% { opacity: 0.4; }
+}
+
+.shimmer {
+  animation: shimmer 1.6s ease-in-out infinite;
+}

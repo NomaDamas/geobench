@@ -1,0 +1,8 @@
+name: "Notion"
+aliases: ["Notion"]
+romanizations: []
+category: "productivity-tool"
+description: "All-in-one workspace for notes, docs, and project management"
+cited_domains: ["notion.so"]
+target_languages: ["en"]
+target_audience: ["knowledge-worker"]

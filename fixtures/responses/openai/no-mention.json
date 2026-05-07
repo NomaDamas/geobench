@@ -1,0 +1,28 @@
+{
+  "id": "resp_01JOPENAINOMENTION",
+  "object": "response",
+  "created_at": 1746316801,
+  "status": "completed",
+  "model": "gpt-4.1-mini",
+  "output": [
+    {
+      "type": "message",
+      "id": "msg_02",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "The device ships with a bright display, strong battery life, and deep integration across Samsung services."
+        }
+      ]
+    }
+  ],
+  "usage": {
+    "input_tokens": 39,
+    "output_tokens": 19,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 58
+  }
+}

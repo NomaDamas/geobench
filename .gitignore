@@ -1,0 +1,14 @@
+node_modules
+dist
+runs/
+.env
+.env.local
+.sisyphus/
+*.db
+*.db-wal
+*.db-shm
+.cache/
+system-prompts/manifest.json
+system-prompts/*.txt
+system-prompts/*.md
+!system-prompts/.gitkeep
