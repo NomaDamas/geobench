@@ -10,6 +10,8 @@ export type EstimatedCost = {
   providerCount: number;
 };
 
+type PriceEntry = { inputPer1M: number; outputPer1M: number };
+
 const DEFAULT_AVG_TOKENS_IN = 500;
 const DEFAULT_AVG_TOKENS_OUT = 500;
 const DEFAULT_PROVIDER_MODELS: Record<ProviderId, string> = {
@@ -21,8 +23,51 @@ const DEFAULT_PROVIDER_MODELS: Record<ProviderId, string> = {
   openrouter: "groq/llama-3.3-70b",
 };
 
+const unknownPricingModels = new Set<string>();
+
 function priceKey(provider: string, model: string): string {
   return `${provider}/${model}`;
+}
+
+function loadOverridePricing(): Record<string, PriceEntry> {
+  const raw = process.env.GEOBENCH_PRICING_JSON;
+  if (raw === undefined || raw.trim().length === 0) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, PriceEntry> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (
+        value !== null &&
+        typeof value === "object" &&
+        "inputPer1M" in value &&
+        "outputPer1M" in value &&
+        typeof (value as PriceEntry).inputPer1M === "number" &&
+        typeof (value as PriceEntry).outputPer1M === "number"
+      ) {
+        result[key] = {
+          inputPer1M: (value as PriceEntry).inputPer1M,
+          outputPer1M: (value as PriceEntry).outputPer1M,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function lookupPricing(provider: string, model: string): PriceEntry | undefined {
+  const key = priceKey(provider, model);
+  if (PRICING[key]) {
+    return PRICING[key];
+  }
+  const overrides = loadOverridePricing();
+  return overrides[key];
 }
 
 function calculateCostUsd(
@@ -31,14 +76,29 @@ function calculateCostUsd(
   tokensIn: number,
   tokensOut: number,
 ): number {
-  const pricing = PRICING[priceKey(provider, model)];
+  const pricing = lookupPricing(provider, model);
   if (!pricing) {
+    const key = priceKey(provider, model);
+    if (!unknownPricingModels.has(key)) {
+      unknownPricingModels.add(key);
+      console.warn(
+        `[geobench:cost] No pricing entry for ${key}. Reporting $0 for this model. Set GEOBENCH_PRICING_JSON to override.`,
+      );
+    }
     return 0;
   }
   return (
     (tokensIn * pricing.inputPer1M + tokensOut * pricing.outputPer1M) /
     1_000_000
   );
+}
+
+export function getUnknownPricingModels(): string[] {
+  return [...unknownPricingModels];
+}
+
+export function __resetUnknownPricingWarnings(): void {
+  unknownPricingModels.clear();
 }
 
 export class CostTracker {
