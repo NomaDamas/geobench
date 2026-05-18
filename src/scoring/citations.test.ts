@@ -44,6 +44,63 @@ describe("scoreCitations", () => {
     expect(score.cited).toBe(true);
     expect(score.cited_domains_matched).toEqual(["samsung.com"]);
   });
+
+  test("path-prefix pattern matches paths under that prefix", () => {
+    const score = scoreCitations(
+      makeResponse("Check the repo.", [
+        makeCitation("https://github.com/NomaDamas/k-skill/blob/main/README.md"),
+      ]),
+      makeSpec({ cited_domains: ["github.com/NomaDamas"] }),
+    );
+
+    expect(score.cited).toBe(true);
+    expect(score.cited_domains_matched).toEqual(["github.com"]);
+  });
+
+  test("path-prefix pattern does not match a different org path", () => {
+    const score = scoreCitations(
+      makeResponse("Check the repo.", [
+        makeCitation("https://github.com/OtherOrg/other-repo"),
+      ]),
+      makeSpec({ cited_domains: ["github.com/NomaDamas"] }),
+    );
+
+    expect(score.cited).toBe(false);
+    expect(score.target_citations).toBe(0);
+  });
+
+  test("path-prefix pattern does not match a similar-but-different segment", () => {
+    const score = scoreCitations(
+      makeResponse("Check the repo.", [
+        makeCitation("https://github.com/NomaDamasOther/other-repo"),
+      ]),
+      makeSpec({ cited_domains: ["github.com/NomaDamas"] }),
+    );
+
+    expect(score.cited).toBe(false);
+  });
+
+  test("path-prefix pattern does not match a subdomain even with same path", () => {
+    const score = scoreCitations(
+      makeResponse("Check the gist.", [
+        makeCitation("https://gist.github.com/NomaDamas/abc123"),
+      ]),
+      makeSpec({ cited_domains: ["github.com/NomaDamas"] }),
+    );
+
+    expect(score.cited).toBe(false);
+  });
+
+  test("bare hostname pattern still matches any path on that hostname", () => {
+    const score = scoreCitations(
+      makeResponse("Check the repo.", [
+        makeCitation("https://github.com/Anyone/anything"),
+      ]),
+      makeSpec({ cited_domains: ["github.com"] }),
+    );
+
+    expect(score.cited).toBe(true);
+  });
 });
 
 function makeSpec(overrides: Partial<ProductSpec> = {}): ProductSpec {

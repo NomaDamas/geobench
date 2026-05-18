@@ -9,18 +9,30 @@ export type CitationScore = {
   target_share: number;
 };
 
+type CitationPattern = {
+  hostname: string;
+  pathSegments: string[];
+};
+
 export function scoreCitations(
   response: ProviderResponse,
   spec: ProductSpec,
 ): CitationScore {
-  const targetDomains = new Set(spec.cited_domains.map(normalizeDomain));
+  const targetPatterns = spec.cited_domains.map(parseCitationPattern);
   const matchedDomains: string[] = [];
 
   for (const citation of response.citations) {
-    const domain = extractDomain(citation.url);
+    const parsedUrl = parseUrl(citation.url);
 
-    if (domain !== null && targetDomains.has(domain)) {
-      matchedDomains.push(domain);
+    if (parsedUrl === null) {
+      continue;
+    }
+
+    for (const pattern of targetPatterns) {
+      if (matchesPattern(parsedUrl, pattern)) {
+        matchedDomains.push(parsedUrl.hostname);
+        break;
+      }
     }
   }
 
@@ -36,12 +48,55 @@ export function scoreCitations(
   };
 }
 
-function extractDomain(url: string): string | null {
+function parseCitationPattern(raw: string): CitationPattern {
+  const trimmed = raw.trim();
+  const [host, ...rest] = trimmed.split("/");
+  const pathSegments = rest.filter((segment) => segment.length > 0);
+  return {
+    hostname: normalizeDomain(host),
+    pathSegments,
+  };
+}
+
+function parseUrl(
+  url: string,
+): { hostname: string; pathSegments: string[] } | null {
   try {
-    return normalizeDomain(new URL(url).hostname);
+    const parsed = new URL(url);
+    return {
+      hostname: normalizeDomain(parsed.hostname),
+      pathSegments: parsed.pathname.split("/").filter(
+        (segment) => segment.length > 0,
+      ),
+    };
   } catch {
     return null;
   }
+}
+
+function matchesPattern(
+  citation: { hostname: string; pathSegments: string[] },
+  pattern: CitationPattern,
+): boolean {
+  if (citation.hostname !== pattern.hostname) {
+    return false;
+  }
+
+  if (pattern.pathSegments.length === 0) {
+    return true;
+  }
+
+  if (citation.pathSegments.length < pattern.pathSegments.length) {
+    return false;
+  }
+
+  for (let i = 0; i < pattern.pathSegments.length; i += 1) {
+    if (citation.pathSegments[i] !== pattern.pathSegments[i]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function normalizeDomain(domain: string): string {
