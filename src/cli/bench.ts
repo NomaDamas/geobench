@@ -23,6 +23,8 @@ import { perplexityAdapter } from "../providers/perplexity";
 import { xaiAdapter } from "../providers/xai";
 import { synthesizeQueries } from "../synthesis/synthesizer";
 import { type ProviderAdapter, ProviderId } from "../types";
+import type { Query } from "../types/query";
+import type { ProductSpec } from "../types/product";
 import { createLogger } from "../utils/logger";
 
 const log = createLogger("cli/bench");
@@ -154,6 +156,31 @@ function reportRunResult(result: RunResult): void {
     },
     "run finished",
   );
+}
+
+export async function buildEstimatePlaceholders(
+  spec: ProductSpec,
+  explicitCount?: number,
+): Promise<Query[]> {
+  if (explicitCount !== undefined) {
+    return Array.from({ length: explicitCount }, (_, idx) => ({
+      id: `estimate-${idx}`,
+      text: `estimate placeholder ${idx}`,
+      language: "en",
+      persona_id: "estimate",
+      intent_id: "estimate",
+      hash: `estimate-${idx}`,
+    }));
+  }
+
+  let counter = 0;
+  const result = await synthesizeQueries(spec, {
+    mockLlm: async () => {
+      counter += 1;
+      return `estimate placeholder query ${counter}`;
+    },
+  });
+  return result.queries;
 }
 
 export const benchCommand = defineCommand({
@@ -416,21 +443,7 @@ export const estimateCommand = defineCommand({
       const providers = parseProviderList(args.providers);
       const queryCount = parseIntOrUndefined(args.queries, "queries");
 
-      const queries =
-        queryCount === undefined
-          ? (
-              await synthesizeQueries(product, {
-                mockLlm: async () => "estimate placeholder query",
-              })
-            ).queries
-          : Array.from({ length: queryCount }, (_, idx) => ({
-              id: `estimate-${idx}`,
-              text: "estimate placeholder",
-              language: "en",
-              persona_id: "estimate",
-              intent_id: "estimate",
-              hash: `estimate-${idx}`,
-            }));
+      const queries = await buildEstimatePlaceholders(product, queryCount);
 
       const tracker = new CostTracker();
       const estimate = tracker.estimate(queries, providers);

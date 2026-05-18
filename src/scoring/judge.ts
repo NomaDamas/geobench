@@ -24,7 +24,9 @@ export type JudgeOptions = {
 type MentionQuality = NonNullable<JudgeScore["mention_quality"]>;
 type Sentiment = NonNullable<JudgeScore["sentiment"]>;
 
-const JUDGE_MODEL = "gpt-4o-mini";
+export function getJudgeModel(): string {
+  return process.env.GEOBENCH_JUDGE_MODEL ?? "gpt-4o-mini";
+}
 const INPUT_COST_PER_TOKEN = 0.15 / 1_000_000;
 const OUTPUT_COST_PER_TOKEN = 0.6 / 1_000_000;
 const TOKEN_CHARS = 4;
@@ -133,7 +135,7 @@ async function callOpenAiJudge(prompt: string): Promise<string> {
       intent_id: "judge",
       hash: "judge",
     },
-    { provider_id: "openai", model: JUDGE_MODEL },
+    { provider_id: "openai", model: getJudgeModel() },
   );
 
   return result.extracted_text;

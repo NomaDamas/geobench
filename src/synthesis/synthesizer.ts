@@ -202,7 +202,7 @@ async function realizeQuery(
     },
     {
       provider_id: "openai",
-      model: "gpt-4o-mini",
+      model: process.env.GEOBENCH_SYNTHESIZER_MODEL ?? "gpt-4o-mini",
       api_key: process.env.OPENAI_API_KEY,
     },
   );

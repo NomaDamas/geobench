@@ -27,7 +27,9 @@ export type RankOptions = {
   mockLlm?: (prompt: string) => Promise<string>;
 };
 
-const JUDGE_MODEL = "gpt-4o";
+export function getRankModel(): string {
+  return process.env.GEOBENCH_RANK_MODEL ?? "gpt-4o";
+}
 // gpt-4o pricing as of 2026-05: $2.50 / 1M input, $10.00 / 1M output.
 // If tariffs change, update only these constants.
 const INPUT_COST_PER_TOKEN = 2.5 / 1_000_000;
@@ -327,7 +329,7 @@ async function callOpenAiJudge(prompt: string): Promise<string> {
       intent_id: "rank-judge",
       hash: "rank-judge",
     },
-    { provider_id: "openai", model: JUDGE_MODEL },
+    { provider_id: "openai", model: getRankModel() },
   );
   if (result.status !== "success") {
     throw new Error(`judge adapter status=${result.status}`);
