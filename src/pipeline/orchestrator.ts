@@ -136,6 +136,13 @@ async function runPipeline(
 
   await mkdir(runDir, { recursive: true });
   const querySet = await synthesize(config);
+  const advisory = judgeRateAdvisory({
+    queryCount: querySet.queries.length,
+    judgeRate: config.judgeRate,
+  });
+  if (advisory !== null) {
+    console.warn(`[geobench] ${advisory}`);
+  }
   const completedPairs = new Set(existingRecords.map(recordKey));
   const remainingQueries = queriesWithRemainingProviders(
     querySet.queries,
@@ -256,6 +263,24 @@ async function synthesize(config: RunConfig): Promise<{ queries: Query[] }> {
     intents: opts.intents,
     languages: opts.languages,
   });
+}
+
+const JUDGE_RATE_ADVISORY_MIN_EXPECTED_SAMPLES = 5;
+
+export function judgeRateAdvisory(input: {
+  queryCount: number;
+  judgeRate: number | undefined;
+}): string | null {
+  if (input.judgeRate === undefined || input.judgeRate >= 1.0) {
+    return null;
+  }
+  const expected = input.queryCount * input.judgeRate;
+  if (expected >= JUDGE_RATE_ADVISORY_MIN_EXPECTED_SAMPLES) {
+    return null;
+  }
+  return `judge sample is too thin: queryCount=${input.queryCount} × judgeRate=${input.judgeRate} ≈ ~${Math.round(expected)} judged record(s). Consider --judge-rate 1.0 for runs under ${Math.ceil(
+    JUDGE_RATE_ADVISORY_MIN_EXPECTED_SAMPLES / 0.1,
+  )} queries.`;
 }
 
 async function runProviderShots(
