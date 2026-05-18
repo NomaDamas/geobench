@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MODELS, type Tier } from "../config/models";
+import { getModel, MODELS, type Tier } from "../config/models";
 import { CostCapError, IdempotencyError, ProviderError } from "../errors";
 import { scoreCitations } from "../scoring/citations";
 import { scoreEmbedding } from "../scoring/embedding";
@@ -95,7 +95,7 @@ const MONITORING_SHOTS = 10;
 
 function getDefaultModel(provider: ProviderId, tier: Tier = "cheap"): string {
   if (provider in MODELS) {
-    return MODELS[provider as keyof typeof MODELS][tier];
+    return getModel(provider as keyof typeof MODELS, tier);
   }
   return "";
 }
