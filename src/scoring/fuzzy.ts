@@ -64,11 +64,17 @@ function scoreLatinLevenshtein(text: string, spec: ProductSpec): FuzzyScore {
   };
 }
 
+const MIN_CJK_ALIAS_CHARS = 2;
+
 function scoreCjkMorphemes(text: string, spec: ProductSpec): FuzzyScore {
   const koreanMorphemes = extractKoreanMorphemes(text);
 
   for (const alias of getTerms(spec)) {
     const script = detectScript(alias);
+
+    if (Array.from(alias).length < MIN_CJK_ALIAS_CHARS) {
+      continue;
+    }
 
     if (
       script === "hangul" &&

@@ -36,6 +36,45 @@ describe("scoreFuzzy", () => {
     expect(score.fuzzy_matched).toBe(false);
     expect(score.matched_via).toBeNull();
   });
+
+  test("does not match single-character Korean alias inside an unrelated morpheme", () => {
+    const score = scoreFuzzy(
+      makeResponse("갤럭시폰을 사고 싶다"),
+      makeSpec({ aliases: ["폰"] }),
+    );
+
+    expect(score.fuzzy_matched).toBe(false);
+    expect(score.matched_via).toBeNull();
+  });
+
+  test("does not match a 1-char fragment of a longer Korean compound", () => {
+    const score = scoreFuzzy(
+      makeResponse("갤럭시폰을 사고 싶다"),
+      makeSpec({ aliases: ["시"] }),
+    );
+
+    expect(score.fuzzy_matched).toBe(false);
+    expect(score.matched_via).toBeNull();
+  });
+
+  test("still matches multi-character Korean aliases via morpheme path", () => {
+    const score = scoreFuzzy(
+      makeResponse("갤럭시폰을 사고 싶다"),
+      makeSpec({ aliases: ["갤럭시"] }),
+    );
+
+    expect(score.fuzzy_matched).toBe(true);
+    expect(score.matched_via).toBe("morpheme");
+  });
+
+  test("does not Levenshtein-match very short Latin aliases (under 3 chars)", () => {
+    const score = scoreFuzzy(
+      makeResponse("X is a great brand"),
+      makeSpec({ aliases: ["AI"] }),
+    );
+
+    expect(score.fuzzy_matched).toBe(false);
+  });
 });
 
 function makeSpec(overrides: Partial<ProductSpec> = {}): ProductSpec {
