@@ -2,7 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { openaiAdapter } from "../providers/openai";
 import type { ProductSpec, UseCase } from "../types/product";
-import type { Query, QuerySet } from "../types/query";
+import type {
+  Query,
+  QuerySet,
+  SynthesisCollision,
+} from "../types/query";
 import { containsCharLevel, normalizeForMatch } from "../utils/cjk";
 import { INTENT_TEMPLATES, type IntentTemplate } from "./intents";
 import { PERSONAS, type Persona } from "./personas";
@@ -20,7 +24,10 @@ type SynthesisCell = {
   intent: IntentTemplate;
   language: string;
   use_case?: UseCase;
+  use_case_index: number | null;
 };
+
+const AVOID_CONTEXT_MAX_EXAMPLES = 6;
 
 export async function synthesizeQueries(
   spec: ProductSpec,
@@ -28,10 +35,11 @@ export async function synthesizeQueries(
 ): Promise<QuerySet> {
   const cells = selectCells(spec, options);
   const queries: Query[] = [];
-  const hashes = new Set<string>();
+  const collisions: SynthesisCollision[] = [];
+  const hashes = new Map<string, string>();
 
   for (const cell of cells) {
-    const prompt = buildPrompt(spec, cell);
+    const prompt = buildPrompt(spec, cell, queries);
     const text = normalizeRealizedQuery(await realizeQuery(prompt, options));
 
     if (text.length === 0 || containsBrandTerm(text, spec)) {
@@ -44,13 +52,23 @@ export async function synthesizeQueries(
     }
 
     const hash = sha256(normalizeForMatch(text));
-    if (hashes.has(hash)) {
+    const existingQueryId = hashes.get(hash);
+    if (existingQueryId !== undefined) {
+      collisions.push({
+        persona_id: cell.persona.id,
+        intent_id: cell.intent.id,
+        language: cell.language,
+        use_case_index: cell.use_case_index,
+        collided_with_query_id: existingQueryId,
+        dropped_text: text,
+      });
       continue;
     }
-    hashes.add(hash);
 
+    const queryId = `q-${sha256(text).slice(0, 8)}`;
+    hashes.set(hash, queryId);
     queries.push({
-      id: `q-${sha256(text).slice(0, 8)}`,
+      id: queryId,
       text,
       language: cell.language,
       persona_id: cell.persona.id,
@@ -62,6 +80,7 @@ export async function synthesizeQueries(
   return {
     queries,
     run_id: `synthesis-${randomUUID()}`,
+    ...(collisions.length > 0 ? { collisions } : {}),
   };
 }
 
@@ -77,14 +96,21 @@ function selectCells(
   const cells: SynthesisCell[] = [];
 
   if (useCases.length > 0) {
-    outer: for (const useCase of useCases) {
+    outer: for (let i = 0; i < useCases.length; i += 1) {
+      const useCase = useCases[i];
       for (const persona of personas) {
         for (const intent of intents) {
           for (const language of languages) {
             if (cells.length >= limit) {
               break outer;
             }
-            cells.push({ persona, intent, language, use_case: useCase });
+            cells.push({
+              persona,
+              intent,
+              language,
+              use_case: useCase,
+              use_case_index: i,
+            });
           }
         }
       }
@@ -96,7 +122,12 @@ function selectCells(
           if (cells.length >= limit) {
             break outer;
           }
-          cells.push({ persona, intent, language });
+          cells.push({
+            persona,
+            intent,
+            language,
+            use_case_index: null,
+          });
         }
       }
     }
@@ -123,25 +154,48 @@ function selectById<T extends { id: string }>(
   });
 }
 
-function buildPrompt(spec: ProductSpec, cell: SynthesisCell): string {
+function buildPrompt(
+  spec: ProductSpec,
+  cell: SynthesisCell,
+  previousQueries: Query[],
+): string {
   if (cell.use_case !== undefined) {
-    return buildUseCasePrompt(cell);
+    return buildUseCasePrompt(cell, previousQueries);
   }
-  return buildLegacyPrompt(spec, cell);
+  return buildLegacyPrompt(spec, cell, previousQueries);
 }
 
-function buildUseCasePrompt(cell: SynthesisCell): string {
+function recentAvoidContext(previousQueries: Query[]): string {
+  if (previousQueries.length === 0) return "";
+  const examples = previousQueries
+    .slice(-AVOID_CONTEXT_MAX_EXAMPLES)
+    .map((q) => `- ${q.text}`)
+    .join("\n");
+  return [
+    "",
+    "Do NOT produce any query whose normalized text duplicates these earlier outputs:",
+    examples,
+  ].join("\n");
+}
+
+function buildUseCasePrompt(
+  cell: SynthesisCell,
+  previousQueries: Query[],
+): string {
   if (cell.use_case === undefined) {
     throw new Error("Use-case synthesis path requires a use_case cell.");
   }
 
   return [
     `Language: ${cell.language}`,
-    `User scenario: ${cell.use_case.problem_statement}`,
+    `Persona id: ${cell.persona.id}`,
+    `Intent id: ${cell.intent.id}`,
     `User type: ${cell.persona.description}`,
     `Query intent: ${cell.intent.name}`,
+    `User scenario: ${cell.use_case.problem_statement}`,
     "",
     "Generate one natural search query this user would type into an AI assistant or search engine.",
+    "The query MUST reflect this specific persona and intent — vary tone, depth, and angle from a different persona/intent on the same scenario.",
     "The query should be about finding a solution to the scenario, not about a named product.",
     "Do not mention any specific product, brand, company, website, domain, or alias.",
     "Avoid generic category-only wording; include the concrete problem from the scenario.",
@@ -153,10 +207,15 @@ function buildUseCasePrompt(cell: SynthesisCell): string {
     "",
     'Bad: "Compare AI agent products"',
     'Good: "AI 에이전트에 한국 실생활 업무 기능을 붙일 때 쓸 수 있는 방법 비교"',
+    recentAvoidContext(previousQueries),
   ].join("\n");
 }
 
-function buildLegacyPrompt(spec: ProductSpec, cell: SynthesisCell): string {
+function buildLegacyPrompt(
+  spec: ProductSpec,
+  cell: SynthesisCell,
+  previousQueries: Query[],
+): string {
   if (spec.category === undefined) {
     throw new Error(
       "Legacy synthesis path requires spec.category. Provide enriched_profile.use_cases instead.",
@@ -169,12 +228,16 @@ function buildLegacyPrompt(spec: ProductSpec, cell: SynthesisCell): string {
 
   return [
     `Language: ${cell.language}`,
+    `Persona id: ${cell.persona.id}`,
+    `Intent id: ${cell.intent.id}`,
     `Persona: ${cell.persona.description}`,
     `Intent: ${cell.intent.name}`,
     `Draft: ${template}`,
     "Rewrite the draft as one natural user search query.",
+    "The query MUST reflect this specific persona and intent.",
     "Do not mention any product brand, product name, or alias.",
     "Return only the query text.",
+    recentAvoidContext(previousQueries),
   ].join("\n");
 }
 
