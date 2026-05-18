@@ -41,6 +41,7 @@
     "react-router-dom": "latest",
     "recharts": "latest",
     "tailwindcss": "latest",
+    "typescript": "^6.0.3",
     "vite": "latest"
   }
 }
