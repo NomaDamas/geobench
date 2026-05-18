@@ -1,6 +1,24 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { getModel, MODELS } from "./models";
+import { envOverrideKey, getModel, MODELS } from "./models";
+
+const ENV_KEYS_TO_RESET = [
+  "GEOBENCH_MODEL_OPENAI_PREMIUM",
+  "GEOBENCH_MODEL_OPENAI_CHEAP",
+  "GEOBENCH_MODEL_ANTHROPIC_PREMIUM",
+] as const;
+const SAVED: Record<string, string | undefined> = {};
+for (const key of ENV_KEYS_TO_RESET) SAVED[key] = process.env[key];
+
+afterEach(() => {
+  for (const key of ENV_KEYS_TO_RESET) {
+    if (SAVED[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = SAVED[key];
+    }
+  }
+});
 
 describe("MODELS", () => {
   test("all providers have all 3 tiers", () => {
@@ -45,6 +63,31 @@ describe("getModel", () => {
     expect(getModel("anthropic", "cheap")).toBe("claude-3-5-haiku-20241022");
     expect(getModel("anthropic", "consumer")).toBe(
       "claude-sonnet-4-5-20250929",
+    );
+  });
+
+  test("GEOBENCH_MODEL_<P>_<T> env var overrides the table default", () => {
+    process.env.GEOBENCH_MODEL_OPENAI_PREMIUM = "gpt-5.5";
+    expect(getModel("openai", "premium")).toBe("gpt-5.5");
+  });
+
+  test("env override does not affect untouched (provider, tier) pairs", () => {
+    process.env.GEOBENCH_MODEL_OPENAI_PREMIUM = "gpt-5.5";
+    expect(getModel("openai", "cheap")).toBe("gpt-4o-mini");
+    expect(getModel("anthropic", "premium")).toBe("claude-opus-4-5-20250929");
+  });
+
+  test("blank env override falls back to the table default", () => {
+    process.env.GEOBENCH_MODEL_OPENAI_PREMIUM = "   ";
+    expect(getModel("openai", "premium")).toBe("o3");
+  });
+
+  test("envOverrideKey produces the documented format", () => {
+    expect(envOverrideKey("openai", "premium")).toBe(
+      "GEOBENCH_MODEL_OPENAI_PREMIUM",
+    );
+    expect(envOverrideKey("anthropic", "cheap")).toBe(
+      "GEOBENCH_MODEL_ANTHROPIC_CHEAP",
     );
   });
 });

@@ -33,6 +33,17 @@ export const MODELS = {
   },
 } as const;
 
+export function envOverrideKey(
+  provider: keyof typeof MODELS,
+  tier: Tier,
+): string {
+  return `GEOBENCH_MODEL_${provider.toUpperCase()}_${tier.toUpperCase()}`;
+}
+
 export function getModel(provider: keyof typeof MODELS, tier: Tier): string {
+  const override = process.env[envOverrideKey(provider, tier)];
+  if (override !== undefined && override.trim().length > 0) {
+    return override.trim();
+  }
   return MODELS[provider][tier];
 }
