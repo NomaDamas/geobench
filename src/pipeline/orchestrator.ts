@@ -37,6 +37,12 @@ export type RunConfig = {
   maxResults?: number;
   tier?: Tier;
   shots?: number;
+  synthesisOptions?: {
+    queryCount?: number;
+    personas?: string[];
+    intents?: string[];
+    languages?: string[];
+  };
 };
 
 export type RunResult = {
@@ -243,8 +249,12 @@ async function synthesize(config: RunConfig): Promise<{ queries: Query[] }> {
   if (config.synthesize !== undefined) {
     return config.synthesize(config.product);
   }
+  const opts = config.synthesisOptions ?? {};
   return synthesizeQueries(config.product, {
-    queryCount: DEFAULT_SYNTHESIS_QUERY_COUNT,
+    queryCount: opts.queryCount ?? DEFAULT_SYNTHESIS_QUERY_COUNT,
+    personas: opts.personas,
+    intents: opts.intents,
+    languages: opts.languages,
   });
 }
 

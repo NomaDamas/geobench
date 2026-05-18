@@ -158,6 +158,42 @@ function reportRunResult(result: RunResult): void {
   );
 }
 
+export type SynthesisOptionsFromArgs = {
+  queryCount?: number;
+  personas?: string[];
+  intents?: string[];
+  languages?: string[];
+};
+
+function parseCommaList(raw: string | undefined): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const parts = raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  return parts.length === 0 ? undefined : parts;
+}
+
+export function parseSynthesisOptionsFromArgs(
+  args: Record<string, unknown>,
+): SynthesisOptionsFromArgs {
+  const out: SynthesisOptionsFromArgs = {};
+
+  const queryCount = parseIntOrUndefined(args.queries as string | undefined, "queries");
+  if (queryCount !== undefined) out.queryCount = queryCount;
+
+  const personas = parseCommaList(args.personas as string | undefined);
+  if (personas !== undefined) out.personas = personas;
+
+  const intents = parseCommaList(args.intents as string | undefined);
+  if (intents !== undefined) out.intents = intents;
+
+  const languages = parseCommaList(args.languages as string | undefined);
+  if (languages !== undefined) out.languages = languages;
+
+  return out;
+}
+
 export async function buildEstimatePlaceholders(
   spec: ProductSpec,
   explicitCount?: number,
@@ -270,6 +306,30 @@ export const benchCommand = defineCommand({
       required: false,
       description: "Wall clock time budget in ms (default: 600000)",
     },
+    queries: {
+      type: "string",
+      required: false,
+      description:
+        "Total number of queries to synthesize (default: full persona×intent×language×use_case fan-out)",
+    },
+    personas: {
+      type: "string",
+      required: false,
+      description:
+        "Comma-separated persona ids (default: all in src/synthesis/personas.ts)",
+    },
+    intents: {
+      type: "string",
+      required: false,
+      description:
+        "Comma-separated intent ids (default: all in src/synthesis/intents.ts)",
+    },
+    languages: {
+      type: "string",
+      required: false,
+      description:
+        "Comma-separated language codes (default: spec.target_languages)",
+    },
   },
   async run({ args }) {
     try {
@@ -300,6 +360,8 @@ export const benchCommand = defineCommand({
       const runId = args["run-id"] ?? generateRunId("bench");
       const tier = (args.tier as Tier | undefined) ?? "cheap";
 
+      const synthesisOptions = parseSynthesisOptionsFromArgs(args);
+
       const config: RunConfig = {
         runId,
         mode,
@@ -312,6 +374,7 @@ export const benchCommand = defineCommand({
         runsDir,
         tier,
         shots,
+        synthesisOptions,
       };
 
       log.info({ runId, providers, mode, runsDir }, "starting benchmark");
