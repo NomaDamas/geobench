@@ -2,34 +2,34 @@ export type Tier = "cheap" | "consumer" | "premium";
 
 export const MODELS = {
   openai: {
-    cheap: "gpt-4o-mini",
-    consumer: "gpt-4o",
-    premium: "o3",
+    cheap: "gpt-5.4-nano",
+    consumer: "gpt-5.4",
+    premium: "gpt-5.5",
   },
   anthropic: {
-    cheap: "claude-3-5-haiku-20241022",
-    consumer: "claude-sonnet-4-5-20250929",
-    premium: "claude-opus-4-5-20250929",
+    cheap: "claude-haiku-4-5",
+    consumer: "claude-sonnet-4-6",
+    premium: "claude-opus-4-7",
   },
   google: {
-    cheap: "gemini-2.5-flash",
-    consumer: "gemini-2.5-pro",
-    premium: "gemini-2.5-pro",
+    cheap: "gemini-3-flash",
+    consumer: "gemini-3.1-pro",
+    premium: "gemini-3.1-pro",
   },
   perplexity: {
     cheap: "sonar",
     consumer: "sonar-pro",
-    premium: "sonar-pro",
+    premium: "sonar-reasoning-pro",
   },
   xai: {
-    cheap: "grok-3-mini",
-    consumer: "grok-3",
-    premium: "grok-3",
+    cheap: "grok-4.3",
+    consumer: "grok-4.3",
+    premium: "grok-4.3",
   },
   openrouter: {
-    cheap: "groq/llama-3.3-70b",
-    consumer: "groq/llama-3.3-70b",
-    premium: "groq/llama-3.3-70b",
+    cheap: "qwen/qwen3-coder-next",
+    consumer: "qwen/qwen3.5-plus",
+    premium: "qwen/qwen3.6-plus",
   },
 } as const;
 

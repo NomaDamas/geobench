@@ -1,3 +1,4 @@
+import { getModel } from "../config/models";
 import { CostCapError } from "../errors";
 import type { ProviderId, Query } from "../types";
 
@@ -14,14 +15,21 @@ type PriceEntry = { inputPer1M: number; outputPer1M: number };
 
 const DEFAULT_AVG_TOKENS_IN = 500;
 const DEFAULT_AVG_TOKENS_OUT = 500;
-const DEFAULT_PROVIDER_MODELS: Record<ProviderId, string> = {
-  openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-haiku-20241022",
-  google: "gemini-2.5-flash",
-  perplexity: "sonar",
-  xai: "grok-3-mini",
-  openrouter: "groq/llama-3.3-70b",
-};
+const KNOWN_PROVIDERS: ProviderId[] = [
+  "openai",
+  "anthropic",
+  "google",
+  "perplexity",
+  "xai",
+  "openrouter",
+];
+
+function defaultProviderModel(provider: ProviderId): string {
+  if (KNOWN_PROVIDERS.includes(provider)) {
+    return getModel(provider as Parameters<typeof getModel>[0], "cheap");
+  }
+  return "";
+}
 
 const unknownPricingModels = new Set<string>();
 
@@ -144,7 +152,7 @@ export class CostTracker {
     let totalUsd = 0;
 
     for (const provider of providers) {
-      const model = DEFAULT_PROVIDER_MODELS[provider];
+      const model = defaultProviderModel(provider);
       const cost = calculateCostUsd(
         provider,
         model,

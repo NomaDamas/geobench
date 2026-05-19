@@ -28,7 +28,7 @@ describe("CostTracker", () => {
     expect(() => tracker.enforce(0.0001)).toThrow(CostCapError);
   });
 
-  test("estimates query by provider token costs", () => {
+  test("estimates query by provider token costs (2026-05 cheap-tier defaults)", () => {
     const tracker = new CostTracker();
     const estimate = tracker.estimate(
       queries(10),
@@ -39,9 +39,9 @@ describe("CostTracker", () => {
 
     expect(estimate.queryCount).toBe(10);
     expect(estimate.providerCount).toBe(2);
-    expect(estimate.perProvider.openai).toBeCloseTo(0.00375, 10);
+    expect(estimate.perProvider.openai).toBeCloseTo(0.02625, 10);
     expect(estimate.perProvider.anthropic).toBeCloseTo(0.024, 10);
-    expect(estimate.totalUsd).toBeCloseTo(0.02775, 10);
+    expect(estimate.totalUsd).toBeCloseTo(0.05025, 10);
   });
 });
 
@@ -61,13 +61,13 @@ describe("unknown model pricing", () => {
   test("returns 0 cost for unknown models but still tracks them", () => {
     const tracker = new CostTracker();
     tracker.addUsage("openai", "gpt-5.5-mystery", 1000, 1000);
-    tracker.addUsage("anthropic", "claude-opus-4-7", 1000, 1000);
+    tracker.addUsage("anthropic", "unreleased-claude-x", 1000, 1000);
 
     expect(tracker.getTotalCostUsd()).toBe(0);
     expect(getUnknownPricingModels()).toEqual(
       expect.arrayContaining([
         "openai/gpt-5.5-mystery",
-        "anthropic/claude-opus-4-7",
+        "anthropic/unreleased-claude-x",
       ]),
     );
   });
