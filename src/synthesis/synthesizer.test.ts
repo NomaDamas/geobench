@@ -102,6 +102,48 @@ describe("synthesizeQueries", () => {
     expect(seen[2]).toContain("unique query number 2");
   });
 
+  test("avoid-context window is bounded to 3 examples (was 6 — reduced to curb few-shot bias)", async () => {
+    const seenPrompts: string[] = [];
+    let call = 0;
+    await synthesizeQueries(makeSpec(), {
+      personas: ["beginner"],
+      intents: ["definition", "comparison", "recommendation", "how-to", "pricing"],
+      languages: ["en"],
+      mockLlm: async (prompt) => {
+        seenPrompts.push(prompt);
+        call += 1;
+        return `distinct query phrase ${call}`;
+      },
+    });
+
+    const finalPrompt = seenPrompts[seenPrompts.length - 1] ?? "";
+    expect(finalPrompt).toContain("distinct query phrase 2");
+    expect(finalPrompt).toContain("distinct query phrase 3");
+    expect(finalPrompt).toContain("distinct query phrase 4");
+    expect(finalPrompt).not.toContain("distinct query phrase 1");
+  });
+
+  test("avoid-context instruction emphasizes diversity, not just duplication", async () => {
+    const seen: string[] = [];
+    await synthesizeQueries(makeSpec(), {
+      personas: ["beginner"],
+      intents: ["definition", "comparison"],
+      languages: ["en"],
+      mockLlm: async (prompt) => {
+        seen.push(prompt);
+        return `q ${seen.length}`;
+      },
+    });
+    const second = seen[1] ?? "";
+    const lower = second.toLowerCase();
+    expect(
+      lower.includes("vary") ||
+        lower.includes("distinct") ||
+        lower.includes("different angle") ||
+        lower.includes("avoid reusing"),
+    ).toBe(true);
+  });
+
   test("returns collision metadata when many cells collapse to one normalized text", async () => {
     const result = await synthesizeQueries(makeSpec(), {
       personas: ["beginner", "power-user"],

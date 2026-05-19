@@ -27,7 +27,7 @@ type SynthesisCell = {
   use_case_index: number | null;
 };
 
-const AVOID_CONTEXT_MAX_EXAMPLES = 6;
+const AVOID_CONTEXT_MAX_EXAMPLES = 3;
 
 export async function synthesizeQueries(
   spec: ProductSpec,
@@ -173,7 +173,11 @@ function recentAvoidContext(previousQueries: Query[]): string {
     .join("\n");
   return [
     "",
-    "Do NOT produce any query whose normalized text duplicates these earlier outputs:",
+    "Diversity constraint — the queries listed below already exist. Your new query MUST:",
+    "  (a) avoid reusing the same nouns, phrasing, and sentence structure;",
+    "  (b) vary the angle — pick a different aspect of the scenario from these examples;",
+    "  (c) be DISTINCT from them in vocabulary, not just a near-paraphrase.",
+    "Existing queries to diverge from:",
     examples,
   ].join("\n");
 }
