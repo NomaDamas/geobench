@@ -139,6 +139,15 @@ function rawRecords(runsDir: string, runId = "run-1"): unknown[] {
     .map((line) => JSON.parse(line));
 }
 
+function summary(
+  runsDir: string,
+  runId = "run-1",
+): {
+  qualityAdvisories: Array<{ code: string }>;
+} {
+  return JSON.parse(readFileSync(join(runsDir, runId, "summary.json"), "utf8"));
+}
+
 describe("orchestrateRun", () => {
   test("checkpoints partial results as JSONL", async () => {
     const runsDir = tempRunsDir();
@@ -181,6 +190,41 @@ describe("orchestrateRun", () => {
     expect(result.status).toBe("cost_capped");
     expect(rawRecords(runsDir).length).toBeGreaterThan(0);
     expect(existsSync(join(runsDir, "run-1", "summary.json"))).toBe(true);
+  });
+
+  test("writes surface metadata and quality advisories", async () => {
+    const runsDir = tempRunsDir();
+
+    await orchestrateRun(
+      config(runsDir, {
+        providers: ["openai"],
+        synthesize: async () => ({ queries: queries(1) }),
+      }),
+      fixedAdapters(() => ({
+        ...buildResponse("AcmePhone is a strong option."),
+        surface: "browser",
+        surfaceStatus: "ok",
+        cliVersion: "browser-test",
+        systemPromptHash: "hash-test",
+      })),
+    );
+
+    const records = rawRecords(runsDir) as Array<{
+      surface?: string;
+      surface_status?: string;
+      cli_version?: string | null;
+      system_prompt_hash?: string | null;
+    }>;
+    const advisoryCodes = summary(runsDir).qualityAdvisories.map(
+      (advisory) => advisory.code,
+    );
+
+    expect(records[0]?.surface).toBe("browser");
+    expect(records[0]?.surface_status).toBe("ok");
+    expect(records[0]?.cli_version).toBe("browser-test");
+    expect(records[0]?.system_prompt_hash).toBe("hash-test");
+    expect(advisoryCodes).toContain("low_query_count");
+    expect(advisoryCodes).not.toContain("missing_browser_surface");
   });
 });
 

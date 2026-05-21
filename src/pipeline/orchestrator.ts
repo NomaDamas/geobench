@@ -22,6 +22,7 @@ import type {
 import { CostTracker } from "./cost";
 import type { DispatchResult } from "./dispatcher";
 import { JsonlWriter } from "./jsonl";
+import { assessRunQuality } from "./quality";
 
 export type RunConfig = {
   runId: string;
@@ -61,6 +62,10 @@ export type RawRunRecord = {
   query_text: string;
   response_text: string;
   response_status: ProviderResponse["status"];
+  surface?: ProviderResponse["surface"];
+  surface_status?: ProviderResponse["surfaceStatus"];
+  cli_version?: string | null;
+  system_prompt_hash?: string | null;
   citations: ProviderResponse["citations"];
   mention_score: number;
   fuzzy_score: number;
@@ -152,6 +157,7 @@ async function runPipeline(
   const writer = new JsonlWriter(runsDir, config.runId);
   const existingCostUsd = maxRecordedCost(existingRecords);
   const tracker = new CostTracker();
+  const allRecords = [...existingRecords];
   let completedCount = existingRecords.length;
   let failedCount = existingRecords.filter(
     (record) => record.response_status === "error",
@@ -187,6 +193,7 @@ async function runPipeline(
           );
           record.cost_usd = existingCostUsd + tracker.getTotalCostUsd();
           await writer.appendIfNew(record, recordKey(record));
+          allRecords.push(record);
         }
         const record = records[0];
         if (!record) {
@@ -230,7 +237,7 @@ async function runPipeline(
         completedCount,
         failedCount,
       );
-      await writeSummary(runDir, result, config);
+      await writeSummary(runDir, result, config, querySet.queries, allRecords);
       return result;
     }
     throw error;
@@ -248,7 +255,7 @@ async function runPipeline(
     completedCount,
     failedCount,
   );
-  await writeSummary(runDir, result, config);
+  await writeSummary(runDir, result, config, querySet.queries, allRecords);
   return result;
 }
 
@@ -409,6 +416,10 @@ async function buildRawRecord(
     query_text: query.text,
     response_text: responseText,
     response_status: result.response.status,
+    surface: result.response.surface,
+    surface_status: result.response.surfaceStatus,
+    cli_version: result.response.cliVersion ?? null,
+    system_prompt_hash: result.response.systemPromptHash ?? null,
     citations: result.response.citations,
     mention_score: substring.matched ? 1 : 0,
     fuzzy_score: fuzzy.fuzzy_matched ? fuzzy.similarity || 1 : fuzzy.similarity,
@@ -504,10 +515,32 @@ async function writeSummary(
   runDir: string,
   result: RunResult,
   config: RunConfig,
+  queries: Query[],
+  records: RawRunRecord[],
 ): Promise<void> {
+  const qualityAdvisories = assessRunQuality({
+    product: config.product,
+    providers: config.providers,
+    queries,
+    records,
+    judgeRate: config.judgeRate,
+    shots: config.shots,
+    mode: config.mode,
+  });
+
   await writeFile(
     join(runDir, "summary.json"),
-    `${JSON.stringify({ ...result, mode: config.mode, configHash: configHash(config), endedAt: new Date().toISOString() }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        ...result,
+        mode: config.mode,
+        configHash: configHash(config),
+        endedAt: new Date().toISOString(),
+        qualityAdvisories,
+      },
+      null,
+      2,
+    )}\n`,
     "utf8",
   );
 }
