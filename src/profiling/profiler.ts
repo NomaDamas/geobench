@@ -3,12 +3,12 @@ import { z } from "zod";
 import { openaiAdapter } from "../providers/openai";
 import {
   AudienceSegment,
-  EnrichedProfile,
+  type EnrichedProfile,
   type ProductSpec,
   UseCase,
 } from "../types/product";
 import { buildForbiddenTerms, sanitizeProfile } from "./sanitize";
-import { fetchSourceContent, type FetchResult } from "./url-fetch";
+import { type FetchResult, fetchSourceContent } from "./url-fetch";
 
 export type ProfileOptions = {
   mockLlm?: (prompt: string) => Promise<string>;
@@ -30,9 +30,9 @@ export type ProfileResult =
       partial_failures: Array<{ url: string; error: string }>;
     };
 
-const DEFAULT_PROFILER_MODEL = "gpt-4o";
-const INPUT_COST_PER_TOKEN = 2.5 / 1_000_000;
-const OUTPUT_COST_PER_TOKEN = 10 / 1_000_000;
+const DEFAULT_PROFILER_MODEL = "gpt-5.5";
+const INPUT_COST_PER_TOKEN = 5 / 1_000_000;
+const OUTPUT_COST_PER_TOKEN = 30 / 1_000_000;
 const TOKEN_CHARS = 4;
 const MIN_USE_CASES = 5;
 
@@ -62,7 +62,9 @@ export async function profile(
 
   const successfulFetches: SuccessfulFetch[] = [];
   for (const url of discoverySources) {
-    const result = await fetchSourceContent(url, { fetcher: options.mockFetcher });
+    const result = await fetchSourceContent(url, {
+      fetcher: options.mockFetcher,
+    });
     if (result.ok) {
       successfulFetches.push(result);
     } else {
@@ -101,13 +103,17 @@ export async function profile(
     };
   }
 
-  const sourceTexts = successfulFetches.map((fetch) => fetch.text.normalize("NFC"));
+  const sourceTexts = successfulFetches.map((fetch) =>
+    fetch.text.normalize("NFC"),
+  );
   const useCases = deduplicateUseCases(
     parsed.output.use_cases
       .map((useCase) => ({
         ...useCase,
         evidence_quotes: useCase.evidence_quotes.filter((quote) =>
-          sourceTexts.some((sourceText) => sourceText.includes(quote.normalize("NFC"))),
+          sourceTexts.some((sourceText) =>
+            sourceText.includes(quote.normalize("NFC")),
+          ),
         ),
       }))
       .filter((useCase) => useCase.evidence_quotes.length > 0),

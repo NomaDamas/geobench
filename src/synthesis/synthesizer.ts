@@ -2,11 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { openaiAdapter } from "../providers/openai";
 import type { ProductSpec, UseCase } from "../types/product";
-import type {
-  Query,
-  QuerySet,
-  SynthesisCollision,
-} from "../types/query";
+import type { Query, QuerySet, SynthesisCollision } from "../types/query";
 import { containsCharLevel, normalizeForMatch } from "../utils/cjk";
 import { INTENT_TEMPLATES, type IntentTemplate } from "./intents";
 import { PERSONAS, type Persona } from "./personas";
@@ -269,7 +265,7 @@ async function realizeQuery(
     },
     {
       provider_id: "openai",
-      model: process.env.GEOBENCH_SYNTHESIZER_MODEL ?? "gpt-4o-mini",
+      model: process.env.GEOBENCH_SYNTHESIZER_MODEL ?? "gpt-5.5",
       api_key: process.env.OPENAI_API_KEY,
     },
   );

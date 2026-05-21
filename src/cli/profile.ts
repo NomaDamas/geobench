@@ -34,7 +34,7 @@ export const profileCommand = defineCommand({
   meta: {
     name: "profile",
     description:
-      "Generate enriched_profile from a spec's discovery_sources via gpt-4o profiler",
+      "Generate enriched_profile from a spec's discovery_sources via the configured profiler model (gpt-5.5 default)",
   },
   args: {
     spec: {
@@ -49,8 +49,8 @@ export const profileCommand = defineCommand({
     },
     model: {
       type: "string",
-      default: "gpt-4o",
-      description: "Profiler model id (default: gpt-4o)",
+      default: "gpt-5.5",
+      description: "Profiler model id (default: gpt-5.5)",
     },
   },
   async run({ args }) {

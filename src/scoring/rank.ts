@@ -1,6 +1,10 @@
 import { openaiAdapter } from "../providers/openai";
-import type { ProductSpec, ProviderResponse } from "../types";
-import type { AnswerIntent, RankSource } from "../types";
+import type {
+  AnswerIntent,
+  ProductSpec,
+  ProviderResponse,
+  RankSource,
+} from "../types";
 import { containsCharLevel } from "../utils/cjk";
 import {
   computeDeterministicRank,
@@ -8,7 +12,7 @@ import {
 } from "./rank-deterministic";
 
 // Re-export for callers who imported from here historically.
-export type { RankSource, AnswerIntent };
+export type { AnswerIntent, RankSource };
 
 export type RankResult = {
   recommendation_rank: number | null;
@@ -28,12 +32,12 @@ export type RankOptions = {
 };
 
 export function getRankModel(): string {
-  return process.env.GEOBENCH_RANK_MODEL ?? "gpt-4o";
+  return process.env.GEOBENCH_RANK_MODEL ?? "gpt-5.5";
 }
-// gpt-4o pricing as of 2026-05: $2.50 / 1M input, $10.00 / 1M output.
+// gpt-5.5 pricing estimate as of 2026-05: $5.00 / 1M input, $30.00 / 1M output.
 // If tariffs change, update only these constants.
-const INPUT_COST_PER_TOKEN = 2.5 / 1_000_000;
-const OUTPUT_COST_PER_TOKEN = 10 / 1_000_000;
+const INPUT_COST_PER_TOKEN = 5 / 1_000_000;
+const OUTPUT_COST_PER_TOKEN = 30 / 1_000_000;
 const TOKEN_CHARS = 4;
 
 const VALID_INTENTS = new Set<AnswerIntent>([
@@ -160,7 +164,8 @@ export async function scoreRank(
     recommendation_rank: finalRank,
     rank_source: finalRank !== null ? "judge" : "none",
     rank_evidence: validEvidenceSpans[0] ?? judgeOutput.evidence[0] ?? null,
-    rank_evidence_spans: validEvidenceSpans.length > 0 ? validEvidenceSpans : null,
+    rank_evidence_spans:
+      validEvidenceSpans.length > 0 ? validEvidenceSpans : null,
     answer_intent: finalIntent,
     judge_cost_usd: judgeCostUsd,
     rank_judge_invoked: true,
@@ -202,10 +207,7 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function buildRankJudgePrompt(
-  textNFC: string,
-  spec: ProductSpec,
-): string {
+function buildRankJudgePrompt(textNFC: string, spec: ProductSpec): string {
   const aliases = spec.aliases.length > 0 ? spec.aliases.join(", ") : "(none)";
   return `You are judging the semantic recommendation rank of a target product within an AI-generated answer.
 
@@ -339,7 +341,10 @@ async function callOpenAiJudge(prompt: string): Promise<string> {
 
 function parseJudgeJson(text: string): JudgeOutput | null {
   try {
-    const parsed = JSON.parse(extractJsonObject(text)) as Record<string, unknown>;
+    const parsed = JSON.parse(extractJsonObject(text)) as Record<
+      string,
+      unknown
+    >;
     const intentRaw = parsed.answer_intent;
     const rankRaw = parsed.rank;
     const evidenceRaw = parsed.evidence;
@@ -347,16 +352,15 @@ function parseJudgeJson(text: string): JudgeOutput | null {
     const confidenceRaw = parsed.confidence;
 
     const intent: AnswerIntent =
-      typeof intentRaw === "string" && VALID_INTENTS.has(intentRaw as AnswerIntent)
+      typeof intentRaw === "string" &&
+      VALID_INTENTS.has(intentRaw as AnswerIntent)
         ? (intentRaw as AnswerIntent)
         : "unknown";
 
     const rank: number | null =
       rankRaw === null
         ? null
-        : typeof rankRaw === "number" &&
-            Number.isFinite(rankRaw) &&
-            rankRaw > 0
+        : typeof rankRaw === "number" && Number.isFinite(rankRaw) && rankRaw > 0
           ? Math.floor(rankRaw)
           : null;
 

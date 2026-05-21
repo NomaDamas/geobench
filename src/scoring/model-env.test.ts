@@ -20,24 +20,24 @@ afterEach(() => {
 });
 
 describe("scoring model env overrides", () => {
-  test("getJudgeModel defaults to gpt-4o-mini when env is unset", () => {
+  test("getJudgeModel defaults to gpt-5.5 when env is unset (data-quality critical)", () => {
     delete process.env.GEOBENCH_JUDGE_MODEL;
-    expect(getJudgeModel()).toBe("gpt-4o-mini");
+    expect(getJudgeModel()).toBe("gpt-5.5");
   });
 
   test("getJudgeModel respects GEOBENCH_JUDGE_MODEL at call time", () => {
-    process.env.GEOBENCH_JUDGE_MODEL = "gpt-5.4-mini";
-    expect(getJudgeModel()).toBe("gpt-5.4-mini");
+    process.env.GEOBENCH_JUDGE_MODEL = "gpt-5.5-pro";
+    expect(getJudgeModel()).toBe("gpt-5.5-pro");
   });
 
-  test("getRankModel defaults to gpt-4o when env is unset", () => {
+  test("getRankModel defaults to gpt-5.5 when env is unset (data-quality critical)", () => {
     delete process.env.GEOBENCH_RANK_MODEL;
-    expect(getRankModel()).toBe("gpt-4o");
+    expect(getRankModel()).toBe("gpt-5.5");
   });
 
   test("getRankModel respects GEOBENCH_RANK_MODEL at call time", () => {
-    process.env.GEOBENCH_RANK_MODEL = "gpt-5.4";
-    expect(getRankModel()).toBe("gpt-5.4");
+    process.env.GEOBENCH_RANK_MODEL = "gpt-5.5-pro";
+    expect(getRankModel()).toBe("gpt-5.5-pro");
   });
 
   test("env changes between calls take effect immediately", () => {

@@ -16,8 +16,7 @@ console.log(
   JSON.stringify(
     {
       spec_path: SPEC_PATH,
-      synthesizer_model:
-        process.env.GEOBENCH_SYNTHESIZER_MODEL ?? "gpt-4o-mini",
+      synthesizer_model: process.env.GEOBENCH_SYNTHESIZER_MODEL ?? "gpt-5.5",
       unique_queries: result.queries.length,
       collisions: result.collisions?.length ?? 0,
       elapsed_ms: elapsedMs,
@@ -28,15 +27,13 @@ console.log(
         language: q.language,
         text: q.text,
       })),
-      collision_breakdown: (result.collisions ?? [])
-        .slice(0, 6)
-        .map((c) => ({
-          persona: c.persona_id,
-          intent: c.intent_id,
-          language: c.language,
-          collided_with: c.collided_with_query_id,
-          dropped: c.dropped_text.slice(0, 80),
-        })),
+      collision_breakdown: (result.collisions ?? []).slice(0, 6).map((c) => ({
+        persona: c.persona_id,
+        intent: c.intent_id,
+        language: c.language,
+        collided_with: c.collided_with_query_id,
+        dropped: c.dropped_text.slice(0, 80),
+      })),
     },
     null,
     2,

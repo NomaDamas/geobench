@@ -25,10 +25,10 @@ type MentionQuality = NonNullable<JudgeScore["mention_quality"]>;
 type Sentiment = NonNullable<JudgeScore["sentiment"]>;
 
 export function getJudgeModel(): string {
-  return process.env.GEOBENCH_JUDGE_MODEL ?? "gpt-4o-mini";
+  return process.env.GEOBENCH_JUDGE_MODEL ?? "gpt-5.5";
 }
-const INPUT_COST_PER_TOKEN = 0.15 / 1_000_000;
-const OUTPUT_COST_PER_TOKEN = 0.6 / 1_000_000;
+const INPUT_COST_PER_TOKEN = 5 / 1_000_000;
+const OUTPUT_COST_PER_TOKEN = 30 / 1_000_000;
 const TOKEN_CHARS = 4;
 const MENTION_QUALITIES = new Set<MentionQuality>([
   "featured",
