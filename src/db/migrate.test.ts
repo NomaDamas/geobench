@@ -28,7 +28,7 @@ describe("migrate", () => {
   it("creates a fresh database with all tables and WAL mode", () => {
     const result = migrate({ dbPath, migrationsDir: MIGRATIONS_DIR });
 
-    expect(result.applied).toEqual(["0001", "0002", "0003"]);
+    expect(result.applied).toEqual(["0001", "0002", "0003", "0004"]);
     expect(result.skipped).toEqual([]);
     expect(existsSync(dbPath)).toBe(true);
 
@@ -81,22 +81,27 @@ describe("migrate", () => {
         "SELECT version FROM _schema_migrations ORDER BY version",
       )
       .all();
-    expect(migrations.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
+    expect(migrations.map((m) => m.version)).toEqual([
+      "0001",
+      "0002",
+      "0003",
+      "0004",
+    ]);
   });
 
   it("is idempotent on re-run", () => {
     const first = migrate({ dbPath, migrationsDir: MIGRATIONS_DIR });
-    expect(first.applied).toEqual(["0001", "0002", "0003"]);
+    expect(first.applied).toEqual(["0001", "0002", "0003", "0004"]);
 
     const second = migrate({ dbPath, migrationsDir: MIGRATIONS_DIR });
     expect(second.applied).toEqual([]);
-    expect(second.skipped).toEqual(["0001", "0002", "0003"]);
+    expect(second.skipped).toEqual(["0001", "0002", "0003", "0004"]);
 
     const db = getDb(dbPath);
     const count = db
       .query<{ c: number }, []>("SELECT COUNT(*) AS c FROM _schema_migrations")
       .get();
-    expect(count?.c).toBe(3);
+    expect(count?.c).toBe(4);
   });
 
   it("dry-run does not modify the database (fresh path)", () => {
@@ -108,7 +113,7 @@ describe("migrate", () => {
 
     expect(result.dryRun).toBe(true);
     expect(result.applied).toEqual([]);
-    expect(result.planned).toEqual(["0001", "0002", "0003"]);
+    expect(result.planned).toEqual(["0001", "0002", "0003", "0004"]);
     expect(existsSync(dbPath)).toBe(false);
   });
 
@@ -121,7 +126,7 @@ describe("migrate", () => {
       dryRun: true,
     });
     expect(result.planned).toEqual([]);
-    expect(result.skipped).toEqual(["0001", "0002", "0003"]);
+    expect(result.skipped).toEqual(["0001", "0002", "0003", "0004"]);
   });
 
   it("creates the runs/ directory if missing", () => {
@@ -138,7 +143,7 @@ describe("migrate", () => {
     });
     expect(result.applied).toEqual(["0001"]);
     const finish = migrate({ dbPath, migrationsDir: MIGRATIONS_DIR });
-    expect(finish.applied).toEqual(["0002", "0003"]);
+    expect(finish.applied).toEqual(["0002", "0003", "0004"]);
 
     const stopShort = migrate({
       dbPath: join(workDir, "stop.db"),

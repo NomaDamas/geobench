@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getModel, MODELS, type Tier } from "../config/models";
 import { CostCapError, IdempotencyError, ProviderError } from "../errors";
 import { scoreCitations } from "../scoring/citations";
+import { scoreCompetitors } from "../scoring/competitors";
 import { scoreEmbedding } from "../scoring/embedding";
 import { scoreFuzzy } from "../scoring/fuzzy";
 import { scoreJudge } from "../scoring/judge";
@@ -82,6 +83,12 @@ export type RawRunRecord = {
   deterministic_rank: number | null;
   deterministic_agrees_with_judge: boolean | null;
   sentiment: "positive" | "neutral" | "negative" | null;
+  /**
+   * Competitor names (from spec.competitors) detected in the response text.
+   * Empty array = competitor tracking ran and found none; records written
+   * before competitor tracking existed lack the field entirely.
+   */
+  competitors_mentioned?: string[];
   latency_ms: number;
   tokens_in: number;
   tokens_out: number;
@@ -399,6 +406,7 @@ async function buildRawRecord(
     sampleRate: config.judgeRate ?? 0.1,
   });
   const citations = scoreCitations(result.response, config.product);
+  const competitors = scoreCompetitors(result.response, config.product);
   const rank = await scoreRank(result.response, config.product);
   const hit = substring.matched || fuzzy.fuzzy_matched || embedding.matched;
   const responseText =
@@ -437,6 +445,7 @@ async function buildRawRecord(
     deterministic_rank: rank.deterministic_rank,
     deterministic_agrees_with_judge: rank.deterministic_agrees_with_judge,
     sentiment: judge.sentiment,
+    competitors_mentioned: competitors.mentioned,
     latency_ms: result.response.latency_ms || result.total_latency_ms,
     tokens_in: result.response.tokens_in,
     tokens_out: result.response.tokens_out,

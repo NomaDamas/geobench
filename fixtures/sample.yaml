@@ -3,6 +3,12 @@ aliases: ["삼성", "Samsung", "Galaxy", "갤럭시"]
 romanizations: ["Samsung", "Galaxy"]
 category: "smartphone"
 description: "Samsung's flagship Android smartphone for 2025"
+competitors:
+  - "아이폰 16"
+  - "iPhone 16"
+  - "Pixel 10"
+  - "샤오미 15"
+  - "Xiaomi 15"
 cited_domains: ["samsung.com", "samsung.co.kr"]
 target_languages: ["ko", "en"]
 target_audience: ["consumer", "tech-enthusiast"]

@@ -1,9 +1,43 @@
+import { resolve } from "node:path";
+
 import { defineCommand } from "citty";
 
+import { getDb } from "../db/connection";
 import { migrate } from "../db/migrate";
+import { reindexAll } from "../pipeline/indexer";
 import { createLogger } from "../utils/logger";
 
 const log = createLogger("cli/db");
+
+const reindexSubcommand = defineCommand({
+  meta: {
+    name: "reindex",
+    description:
+      "Rebuild the SQLite index from raw.jsonl artifacts in the runs directory",
+  },
+  args: {
+    "runs-dir": {
+      type: "string",
+      required: false,
+      description: "Runs directory containing run artifacts (default: ./runs)",
+    },
+  },
+  async run({ args }) {
+    try {
+      const runsDir = resolve(args["runs-dir"] ?? "./runs");
+      const db = getDb(`${runsDir}/index.db`);
+      await reindexAll(runsDir, db);
+      const count = db
+        .query<{ count: number }, []>("SELECT COUNT(*) AS count FROM runs")
+        .get();
+      log.info({ runsDir, runs: count?.count ?? 0 }, "reindex complete");
+      process.exit(0);
+    } catch (error) {
+      log.error({ err: error }, "reindex failed");
+      process.exit(1);
+    }
+  },
+});
 
 const migrateSubcommand = defineCommand({
   meta: {
@@ -84,5 +118,6 @@ export const dbCommand = defineCommand({
   },
   subCommands: {
     migrate: migrateSubcommand,
+    reindex: reindexSubcommand,
   },
 });

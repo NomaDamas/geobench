@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defineCommand } from "citty";
 import type { Tier } from "../config/models";
+import { getDb } from "../db/connection";
 import {
   ConfigError,
   CostCapError,
@@ -9,6 +10,7 @@ import {
 } from "../errors";
 import { loadProductSpec } from "../loaders/yaml";
 import { CostTracker } from "../pipeline/cost";
+import { indexRun } from "../pipeline/indexer";
 import {
   orchestrateRun,
   type RunConfig,
@@ -23,8 +25,8 @@ import { perplexityAdapter } from "../providers/perplexity";
 import { xaiAdapter } from "../providers/xai";
 import { synthesizeQueries } from "../synthesis/synthesizer";
 import { type ProviderAdapter, ProviderId } from "../types";
-import type { Query } from "../types/query";
 import type { ProductSpec } from "../types/product";
+import type { Query } from "../types/query";
 import { createLogger } from "../utils/logger";
 
 const log = createLogger("cli/bench");
@@ -144,6 +146,24 @@ function generateRunId(prefix: string): string {
   return `${prefix}-${ts}-${randomUUID().slice(0, 8)}`;
 }
 
+async function indexRunIntoDb(
+  runId: string,
+  runsDir: string,
+  productName: string,
+): Promise<void> {
+  try {
+    const db = getDb(`${runsDir}/index.db`);
+    await indexRun(runId, runsDir, db, { productName });
+    log.info({ runId }, "indexed run into dashboard database");
+  } catch (error) {
+    // indexing failure must not mask a completed run; raw.jsonl stays the source of truth
+    log.warn(
+      { runId, err: error instanceof Error ? error.message : String(error) },
+      "failed to index run into dashboard database (run `geobench db reindex`)",
+    );
+  }
+}
+
 function reportRunResult(result: RunResult): void {
   log.info(
     {
@@ -179,7 +199,10 @@ export function parseSynthesisOptionsFromArgs(
 ): SynthesisOptionsFromArgs {
   const out: SynthesisOptionsFromArgs = {};
 
-  const queryCount = parseIntOrUndefined(args.queries as string | undefined, "queries");
+  const queryCount = parseIntOrUndefined(
+    args.queries as string | undefined,
+    "queries",
+  );
   if (queryCount !== undefined) out.queryCount = queryCount;
 
   const personas = parseCommaList(args.personas as string | undefined);
@@ -379,6 +402,7 @@ export const benchCommand = defineCommand({
 
       log.info({ runId, providers, mode, runsDir }, "starting benchmark");
       const result = await orchestrateRun(config, ADAPTERS);
+      await indexRunIntoDb(runId, runsDir, product.name);
       reportRunResult(result);
       process.exit(0);
     } catch (error) {
@@ -467,6 +491,7 @@ export const resumeCommand = defineCommand({
 
       log.info({ runId, providers, runsDir }, "resuming benchmark");
       const result = await resumeRun(runId, config, ADAPTERS);
+      await indexRunIntoDb(runId, runsDir, product.name);
       reportRunResult(result);
       process.exit(0);
     } catch (error) {

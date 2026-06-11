@@ -4,12 +4,25 @@ import { join } from "node:path";
 
 import type { RawRunRecord } from "./orchestrator";
 
+export type IndexRunOptions = {
+  productName?: string | null;
+};
+
+type RunSummary = {
+  status?: string;
+  mode?: string;
+  totalCostUsd?: number;
+  endedAt?: string;
+};
+
 export async function indexRun(
   runId: string,
   runsDir: string,
   db: Database,
+  options: IndexRunOptions = {},
 ): Promise<void> {
   ensureTables(db);
+  ensureColumns(db);
   const existing = db
     .query<{ run_id: string }, [string]>(
       "SELECT run_id FROM runs WHERE run_id = ?",
@@ -21,20 +34,29 @@ export async function indexRun(
 
   const rawPath = join(runsDir, runId, "raw.jsonl");
   const records = readRecords(rawPath);
-  const now = new Date().toISOString();
+  const summary = readSummary(join(runsDir, runId, "summary.json"));
+  const timestamps = records
+    .map((record) => record.timestamp)
+    .filter((value): value is string => typeof value === "string")
+    .sort();
+  const fallbackNow = new Date().toISOString();
+  const startedAt = timestamps[0] ?? fallbackNow;
+  const endedAt =
+    summary?.endedAt ?? timestamps[timestamps.length - 1] ?? fallbackNow;
+
   const insert = db.transaction(() => {
     db.run(
       "INSERT INTO runs (run_id, started_at, ended_at, mode, status, schema_version, config_hash, total_cost_usd, product_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         runId,
-        now,
-        now,
-        "benchmark",
-        "success",
+        startedAt,
+        endedAt,
+        summary?.mode ?? "benchmark",
+        summary?.status ?? "success",
         1,
         null,
-        maxCost(records),
-        null,
+        summary?.totalCostUsd ?? maxCost(records),
+        options.productName ?? null,
       ],
     );
 
@@ -45,8 +67,9 @@ export async function indexRun(
           mention_score, fuzzy_score, embedding_score, judge_score, citation_count,
           latency_ms, tokens_in, tokens_out, cost_usd, response_status, error, timestamp,
           recommendation_rank, rank_source, rank_evidence,
-          answer_intent, deterministic_rank, deterministic_agrees_with_judge, rank_evidence_spans
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          answer_intent, deterministic_rank, deterministic_agrees_with_judge, rank_evidence_spans,
+          competitors_mentioned, sentiment
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           runId,
           record.query_id,
@@ -79,6 +102,10 @@ export async function indexRun(
           record.rank_evidence_spans === null
             ? null
             : JSON.stringify(record.rank_evidence_spans),
+          record.competitors_mentioned === undefined
+            ? null
+            : JSON.stringify(record.competitors_mentioned),
+          record.sentiment ?? null,
         ],
       );
 
@@ -103,6 +130,7 @@ export async function indexRun(
 
 export async function reindexAll(runsDir: string, db: Database): Promise<void> {
   ensureTables(db);
+  ensureColumns(db);
   const clear = db.transaction(() => {
     db.run("DELETE FROM citations");
     db.run("DELETE FROM query_results");
@@ -132,6 +160,21 @@ function readRecords(rawPath: string): RawRunRecord[] {
     .split("\n")
     .filter((line: string) => line.trim().length > 0)
     .map((line: string) => JSON.parse(line) as RawRunRecord);
+}
+
+function readSummary(summaryPath: string): RunSummary | null {
+  if (!existsSync(summaryPath)) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(summaryPath, "utf8"));
+    if (typeof parsed !== "object" || parsed === null) {
+      return null;
+    }
+    return parsed as RunSummary;
+  } catch {
+    return null;
+  }
 }
 
 function maxCost(records: RawRunRecord[]): number {
@@ -176,6 +219,8 @@ function ensureTables(db: Database): void {
     deterministic_rank INTEGER,
     deterministic_agrees_with_judge INTEGER,
     rank_evidence_spans TEXT,
+    competitors_mentioned TEXT,
+    sentiment TEXT,
     PRIMARY KEY (run_id, query_id, provider)
   )`);
   db.run(`CREATE TABLE IF NOT EXISTS citations (
@@ -187,4 +232,20 @@ function ensureTables(db: Database): void {
     title TEXT,
     cited_text TEXT
   )`);
+}
+
+/** Adds columns introduced after a database was created (mirrors migration 0004). */
+function ensureColumns(db: Database): void {
+  const columns = new Set(
+    db
+      .query<{ name: string }, []>("PRAGMA table_info(query_results)")
+      .all()
+      .map((column) => column.name),
+  );
+  if (!columns.has("competitors_mentioned")) {
+    db.run("ALTER TABLE query_results ADD COLUMN competitors_mentioned TEXT");
+  }
+  if (!columns.has("sentiment")) {
+    db.run("ALTER TABLE query_results ADD COLUMN sentiment TEXT");
+  }
 }

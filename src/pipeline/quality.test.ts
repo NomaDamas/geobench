@@ -15,6 +15,7 @@ const productWithoutProfile: ProductSpec = {
 
 const productWithProfile: ProductSpec = {
   ...productWithoutProfile,
+  competitors: ["Rival One", "Rival Two"],
   discovery_sources: ["https://target.example/docs"],
   enriched_profile: {
     generated_at: "2026-05-21T00:00:00.000Z",
@@ -57,7 +58,7 @@ function codes(
 }
 
 describe("assessRunQuality", () => {
-  test("flags all 10 GEO measurement quality gaps on a thin run", () => {
+  test("flags all 11 GEO measurement quality gaps on a thin run", () => {
     const result = codes({
       product: productWithoutProfile,
       providers: ["openai"],
@@ -82,8 +83,25 @@ describe("assessRunQuality", () => {
         "low_persona_or_intent_diversity",
         "no_target_citations",
         "high_failure_rate",
+        "missing_competitor_set",
       ]),
     );
+  });
+
+  test("flags missing_competitor_set when the spec has an empty competitor list", () => {
+    const result = codes({
+      product: { ...productWithProfile, competitors: [] },
+      providers: ["openai", "anthropic"],
+      queries: [query("q1", "en", "beginner", "definition")],
+      records: [
+        { response_status: "success", citation_count: 1, surface: "browser" },
+      ],
+      judgeRate: 1,
+      shots: 3,
+      mode: "benchmark",
+    });
+
+    expect(result.has("missing_competitor_set")).toBe(true);
   });
 
   test("returns no advisories for a broad, repeated, multi-surface run", () => {

@@ -10,7 +10,8 @@ export type QualityAdvisoryCode =
   | "low_language_diversity"
   | "low_persona_or_intent_diversity"
   | "no_target_citations"
-  | "high_failure_rate";
+  | "high_failure_rate"
+  | "missing_competitor_set";
 
 export type QualityAdvisory = {
   code: QualityAdvisoryCode;
@@ -153,6 +154,20 @@ export function assessRunQuality(input: QualityInput): QualityAdvisory[] {
       message: "No target citation was observed in completed records.",
       recommendation:
         "Treat citation authority as unproven and inspect whether cited_domains are too broad or too narrow.",
+    });
+  }
+
+  if (
+    input.product.competitors === undefined ||
+    input.product.competitors.length === 0
+  ) {
+    advisories.push({
+      code: "missing_competitor_set",
+      severity: "warning",
+      message:
+        "The product spec declares no competitors, so industry-standard share of voice (target vs. competitor mentions) cannot be computed.",
+      recommendation:
+        "Add a competitors: [...] list to the product spec; without it shareOfVoice only describes cross-provider hit distribution.",
     });
   }
 

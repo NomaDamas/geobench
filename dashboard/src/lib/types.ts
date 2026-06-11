@@ -18,9 +18,27 @@ export type RunRow = {
   product_name: string | null;
 };
 
+export type ConfidenceInterval = { lo: number; hi: number };
+
+export type VoiceShare = {
+  name: string;
+  mentions: number;
+  share: number;
+  isTarget: boolean;
+};
+
+export type SentimentDistribution = {
+  positive: number;
+  neutral: number;
+  negative: number;
+  unscored: number;
+};
+
 export type AggregatedMetrics = {
   hitRate: number;
+  hitRateCI: ConfidenceInterval | null;
   mrr: number;
+  mrrCI: ConfidenceInterval | null;
   rankedHitRate: number;
   judgedHitRate: number;
   unknownIntentRate: number;
@@ -33,16 +51,31 @@ export type AggregatedMetrics = {
   };
   deterministicAgreementRate: number;
   shareOfVoice: number;
+  mentionShareOfVoice: number | null;
+  shareOfVoiceBreakdown: VoiceShare[] | null;
   citationRate: number;
+  citationRateCI: ConfidenceInterval | null;
+  citationShare: number | null;
+  sentimentDistribution: SentimentDistribution;
+  avgLatencyMs: number | null;
+  errorRate: number;
   totalQueries: number;
   hitCount: number;
 };
 
 export type ProviderMetrics = Partial<Record<ProviderId, AggregatedMetrics>>;
 
+export type QualityAdvisory = {
+  code: string;
+  severity: "info" | "warning" | "critical";
+  message: string;
+  recommendation: string;
+};
+
 export type RunDetailResponse = {
   run: RunRow;
   metrics: ProviderMetrics;
+  advisories: QualityAdvisory[];
 };
 
 export type RunListResponse = {
@@ -74,6 +107,8 @@ export type QueryResultRow = {
   embedding_score: number | null;
   judge_score: number | null;
   citation_count: number;
+  sentiment: "positive" | "neutral" | "negative" | null;
+  competitors_mentioned: string[] | null;
   latency_ms: number | null;
   tokens_in: number | null;
   tokens_out: number | null;
@@ -86,6 +121,14 @@ export type QueryResultRow = {
 export type RunQueriesResponse = {
   runId: string;
   queries: QueryResultRow[];
+};
+
+export type DomainCount = { domain: string; count: number };
+
+export type RunCitationsResponse = {
+  runId: string;
+  domains: DomainCount[];
+  byProvider: Partial<Record<ProviderId, DomainCount[]>>;
 };
 
 export type CompareResponse = {
@@ -102,12 +145,12 @@ export type CompareResponse = {
 };
 
 export const PROVIDER_COLORS: Record<ProviderId, string> = {
-  openai: "#7af5c4",
-  anthropic: "#ffb86b",
-  google: "#6aa9ff",
-  perplexity: "#c39bff",
-  xai: "#ff5d6c",
-  openrouter: "#f5e87a",
+  openai: "#10a37f",
+  anthropic: "#d97757",
+  google: "#4c8df6",
+  perplexity: "#22b8cf",
+  xai: "#e8e8e8",
+  openrouter: "#9e7aff",
 };
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -119,32 +162,32 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
   openrouter: "OpenRouter",
 };
 
-export const INTENT_COLORS: Record<
-  AnswerIntent,
-  { bg: string; text: string; border: string; label: string }
-> = {
-  recommendation: {
-    bg: "bg-emerald-500/15",
-    text: "text-emerald-400",
-    border: "border-emerald-500/30",
-    label: "rec",
-  },
-  comparison: {
-    bg: "bg-sky-500/15",
-    text: "text-sky-400",
-    border: "border-sky-500/30",
-    label: "comp",
-  },
-  neutral_info: {
-    bg: "bg-slate-500/15",
-    text: "text-slate-400",
-    border: "border-slate-500/30",
-    label: "info",
-  },
-  unknown: {
-    bg: "bg-rose-500/15",
-    text: "text-rose-400",
-    border: "border-rose-500/30",
-    label: "?",
-  },
+export const PROVIDER_ORDER: ProviderId[] = [
+  "openai",
+  "anthropic",
+  "google",
+  "perplexity",
+  "xai",
+  "openrouter",
+];
+
+export const INTENT_LABELS: Record<AnswerIntent, string> = {
+  recommendation: "Recommendation",
+  comparison: "Comparison",
+  neutral_info: "Neutral info",
+  unknown: "Unknown",
+};
+
+export const INTENT_COLORS: Record<AnswerIntent, string> = {
+  recommendation: "#45c486",
+  comparison: "#3291ff",
+  neutral_info: "#6e6e6e",
+  unknown: "#3a3a3a",
+};
+
+export const SENTIMENT_COLORS: Record<string, string> = {
+  positive: "#45c486",
+  neutral: "#6e6e6e",
+  negative: "#f2555a",
+  unscored: "#2b2b2b",
 };

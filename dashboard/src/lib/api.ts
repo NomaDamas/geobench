@@ -1,5 +1,6 @@
 import type {
   CompareResponse,
+  RunCitationsResponse,
   RunDetailResponse,
   RunListResponse,
   RunQueriesResponse,
@@ -23,6 +24,10 @@ export const api = {
   getRunQueries: (runId: string) =>
     getJson<RunQueriesResponse>(
       `/api/runs/${encodeURIComponent(runId)}/queries`,
+    ),
+  getRunCitations: (runId: string) =>
+    getJson<RunCitationsResponse>(
+      `/api/runs/${encodeURIComponent(runId)}/citations`,
     ),
   compare: (run1: string, run2: string) =>
     getJson<CompareResponse>(

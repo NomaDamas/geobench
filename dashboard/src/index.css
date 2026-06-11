@@ -1,19 +1,27 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --font-display: "Fraunces", "Times New Roman", serif;
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans KR", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", "JetBrains Mono", Menlo,
+    monospace;
 
-  --color-canvas: #06080d;
-  --color-surface: #0d111a;
-  --color-surface-2: #131826;
-  --color-border: #1f2638;
-  --color-text: #e7ecf5;
-  --color-text-muted: #8a93a6;
-  --color-accent: #7af5c4;
-  --color-accent-warm: #ffb86b;
-  --color-accent-cool: #6aa9ff;
-  --color-danger: #ff5d6c;
+  /* Vercel-style dark palette */
+  --color-canvas: #0a0a0a;
+  --color-surface: #101010;
+  --color-surface-2: #161616;
+  --color-surface-3: #1c1c1c;
+  --color-border: #232323;
+  --color-border-strong: #333333;
+  --color-text: #ededed;
+  --color-text-secondary: #a1a1a1;
+  --color-text-muted: #6e6e6e;
+  --color-accent: #3291ff;
+  --color-accent-strong: #0070f3;
+  --color-success: #45c486;
+  --color-warning: #f5a623;
+  --color-danger: #f2555a;
+  --color-violet: #9e7aff;
 }
 
 html,
@@ -23,40 +31,80 @@ body,
   background: var(--color-canvas);
   color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: 14px;
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
 }
 
-body {
-  background-image:
-    radial-gradient(1200px 600px at 10% -10%, rgba(122, 245, 196, 0.08), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(106, 169, 255, 0.07), transparent 55%),
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(255, 255, 255, 0.015) 31px 32px);
+::selection {
+  background: rgba(50, 145, 255, 0.35);
 }
 
-.font-display {
-  font-family: var(--font-display);
-  letter-spacing: -0.01em;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2e2e2e transparent;
 }
-
-.dash-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
-
-.dash-grid-line {
-  stroke: var(--color-border);
+*::-webkit-scrollbar-thumb {
+  background: #2e2e2e;
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes shimmer {
-  0% { opacity: 0.4; }
-  50% { opacity: 1; }
-  100% { opacity: 0.4; }
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  transition: border-color 150ms ease;
 }
 
-.shimmer {
-  animation: shimmer 1.6s ease-in-out infinite;
+.card-hover:hover {
+  border-color: var(--color-border-strong);
+}
+
+.text-gradient {
+  background: linear-gradient(180deg, #ffffff 0%, #a1a1a1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes pulse-subtle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.skeleton {
+  background: var(--color-surface-2);
+  border-radius: 6px;
+  animation: pulse-subtle 1.8s ease-in-out infinite;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-up 300ms ease both;
 }

@@ -1,412 +1,590 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-
+import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  Card,
+  EmptyState,
+  LoadingPage,
+  MeterBar,
+  ModeBadge,
+  ProviderDot,
+  SectionHeader,
+  SeverityIcon,
+  StackedBar,
+  StatusBadge,
+} from "../components/ui";
+import { combineVoice, providerEntries } from "../lib/aggregate";
 import { api } from "../lib/api";
 import {
+  formatCI,
+  formatDate,
+  formatMs,
+  formatPercent,
+  formatUsd,
+  shortRunId,
+} from "../lib/format";
+import {
+  type AggregatedMetrics,
   INTENT_COLORS,
+  INTENT_LABELS,
   PROVIDER_COLORS,
   PROVIDER_LABELS,
-  type AnswerIntent,
   type ProviderId,
   type QueryResultRow,
+  SENTIMENT_COLORS,
 } from "../lib/types";
-import { formatDate, formatNumber, formatPercent, shortRunId } from "../lib/format";
-import { LoadingShimmer, StateMessage } from "../components/StateMessage";
-
-const ALL = "__all__" as const;
 
 export function RunDetail() {
-  const { runId = "" } = useParams<{ runId: string }>();
-  const [providerFilter, setProviderFilter] = useState<ProviderId | typeof ALL>(ALL);
-  const [hitFilter, setHitFilter] = useState<"all" | "hit" | "miss">("all");
-  const [search, setSearch] = useState("");
-
-  const summary = useQuery({
+  const { runId = "" } = useParams();
+  const detailQuery = useQuery({
     queryKey: ["run", runId],
     queryFn: () => api.getRun(runId),
-    enabled: Boolean(runId),
+    enabled: runId.length > 0,
   });
-
-  const queries = useQuery({
+  const queriesQuery = useQuery({
     queryKey: ["run-queries", runId],
     queryFn: () => api.getRunQueries(runId),
-    enabled: Boolean(runId),
+    enabled: runId.length > 0,
+  });
+  const citationsQuery = useQuery({
+    queryKey: ["run-citations", runId],
+    queryFn: () => api.getRunCitations(runId),
+    enabled: runId.length > 0,
   });
 
-  const rows = queries.data?.queries ?? [];
-  const providers = useMemo(() => {
-    const set = new Set<ProviderId>();
-    for (const r of rows) set.add(r.provider);
-    return Array.from(set);
-  }, [rows]);
-
-  const filtered = useMemo(() => {
-    return rows.filter((r) => {
-      if (providerFilter !== ALL && r.provider !== providerFilter) return false;
-      if (hitFilter === "hit" && !isHit(r)) return false;
-      if (hitFilter === "miss" && isHit(r)) return false;
-      if (search) {
-        const needle = search.toLowerCase();
-        const haystack = `${r.query_text ?? ""} ${r.query_id}`.toLowerCase();
-        if (!haystack.includes(needle)) return false;
-      }
-      return true;
-    });
-  }, [rows, providerFilter, hitFilter, search]);
-
-  if (summary.isLoading || queries.isLoading) return <LoadingShimmer rows={4} />;
-  if (summary.isError) {
+  if (detailQuery.isLoading) return <LoadingPage />;
+  if (detailQuery.isError || !detailQuery.data) {
     return (
-      <StateMessage
+      <EmptyState
         tone="danger"
-        title="Run not found"
-        detail={String((summary.error as Error).message)}
+        title="Failed to load run"
+        detail={String((detailQuery.error as Error | undefined)?.message ?? "")}
       />
     );
   }
 
-  const detail = summary.data;
-  if (!detail) return <StateMessage tone="danger" title="Run not found" />;
+  const { run, metrics, advisories } = detailQuery.data;
+  const entries = providerEntries(metrics).sort(
+    ([, a], [, b]) => b.hitRate - a.hitRate,
+  );
+  const voice = combineVoice(metrics);
+  const totalResponses = entries.reduce(
+    (sum, [, m]) => sum + m.totalQueries,
+    0,
+  );
 
   return (
-    <div className="space-y-8">
-      <div>
+    <div className="fade-up space-y-9">
+      <section>
         <Link
           to="/"
-          className="text-[10px] uppercase tracking-[0.4em] text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+          className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)]"
         >
-          ← overview
+          <ArrowLeft size={13} /> Overview
         </Link>
-      </div>
-
-      <header className="flex flex-wrap items-end justify-between gap-6 border-b border-[var(--color-border)] pb-6">
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.4em] text-[var(--color-text-muted)] mb-2">
-            run · {detail.run.mode}
-          </div>
-          <h1 className="font-display text-4xl">
-            {detail.run.product_name ?? "Untitled run"}
-          </h1>
-          <div className="mt-2 text-sm text-[var(--color-text-muted)] tabular">
-            {shortRunId(detail.run.run_id)} · {formatDate(detail.run.started_at)} ·{" "}
-            <span className="uppercase tracking-widest">{detail.run.status}</span>
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-[10px] uppercase tracking-[0.3em] text-[var(--color-text-muted)]">
-            total cost
-          </div>
-          <div className="font-display text-3xl tabular">${detail.run.total_cost_usd.toFixed(4)}</div>
-        </div>
-      </header>
-
-      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        {Object.entries(detail.metrics).map(([providerId, metrics]) => {
-          const provider = providerId as ProviderId;
-          const color = PROVIDER_COLORS[provider];
-          return (
-            <div key={provider} className="dash-card p-5 relative overflow-hidden">
-              <span
-                aria-hidden
-                className="absolute -top-12 -right-12 h-32 w-32 rounded-full opacity-15 blur-2xl"
-                style={{ background: color }}
-              />
-              <div className="text-xs uppercase tracking-[0.25em] text-[var(--color-text-muted)] flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-                {PROVIDER_LABELS[provider]}
-              </div>
-              <div className="font-display text-3xl tabular mt-3 leading-none">
-                {formatPercent(metrics.hitRate)}
-              </div>
-              <dl className="text-xs text-[var(--color-text-muted)] mt-3 space-y-1 tabular">
-                <div className="flex justify-between">
-                  <dt>MRR</dt>
-                  <dd className="text-[var(--color-text)]">{metrics.mrr.toFixed(3)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt>SoV</dt>
-                  <dd>{formatPercent(metrics.shareOfVoice)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt>citations</dt>
-                  <dd>{formatPercent(metrics.citationRate)}</dd>
-                </div>
-              </dl>
-              <div className="mt-3 pt-3 border-t border-[var(--color-border)] space-y-2">
-                <div className="flex flex-wrap gap-1.5">
-                  <span
-                    className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)] tabular"
-                    title="Ranked Hit Rate — fraction of queries with a parseable rank"
-                  >
-                    ranked HR {(metrics.rankedHitRate * 100).toFixed(1)}%
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)] tabular"
-                    title="Judged Hit Rate — fraction of queries with a valid judge-assigned rank"
-                  >
-                    judged HR {(metrics.judgedHitRate * 100).toFixed(1)}%
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)] tabular"
-                    title="Judge Invalid Rate — fraction of judge calls that failed validation"
-                  >
-                    judge invalid {(metrics.judgeInvalidRate * 100).toFixed(1)}%
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)] tabular"
-                    title="Unknown Intent Rate — fraction of responses where the judge could not classify intent"
-                  >
-                    unknown intent {(metrics.unknownIntentRate * 100).toFixed(1)}%
-                  </span>
-                  {metrics.deterministicAgreementRate > 0 ? (
-                    <span
-                      className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)] tabular"
-                      title="Deterministic Agreement Rate — fraction of responses where the audit-only deterministic parser agrees with the judge rank"
-                    >
-                      det agree {(metrics.deterministicAgreementRate * 100).toFixed(1)}%
-                    </span>
-                  ) : null}
-                </div>
-                <IntentDistributionBar distribution={metrics.intentDistribution} />
-              </div>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-gradient text-[24px] font-semibold tracking-tight">
+                {run.product_name ?? "Untitled benchmark"}
+              </h1>
+              <StatusBadge status={run.status} />
+              <ModeBadge mode={run.mode} />
             </div>
-          );
-        })}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--color-text-muted)]">
+              <span className="font-mono text-[11.5px]">
+                {shortRunId(run.run_id)}
+              </span>
+              <span>·</span>
+              <span>{formatDate(run.started_at)}</span>
+              <span>·</span>
+              <span>{totalResponses} responses</span>
+              <span>·</span>
+              <span>{formatUsd(run.total_cost_usd)}</span>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-border)] pb-3">
-          <div>
-            <h2 className="font-display text-2xl">Queries</h2>
-            <div className="text-xs text-[var(--color-text-muted)] tabular">
-              {filtered.length} of {rows.length} rows
-            </div>
+      {advisories.length > 0 ? (
+        <section className="space-y-4">
+          <SectionHeader
+            title="Quality advisories"
+            subtitle="Methodology caveats for this run — read metrics with these in mind"
+          />
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {advisories.map((advisory) => (
+              <Card key={advisory.code} className="flex gap-3 p-4">
+                <div className="mt-0.5 shrink-0">
+                  <SeverityIcon severity={advisory.severity} />
+                </div>
+                <div className="min-w-0">
+                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                    {advisory.code}
+                  </span>
+                  <p className="mt-1 text-[13px] leading-snug">
+                    {advisory.message}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-snug text-[var(--color-text-muted)]">
+                    {advisory.recommendation}
+                  </p>
+                </div>
+              </Card>
+            ))}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="search query…"
-              className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded px-3 py-2 text-sm w-56 focus:outline-none focus:border-[var(--color-accent)]"
-            />
-            <select
-              value={providerFilter}
-              onChange={(e) => setProviderFilter(e.target.value as ProviderId | typeof ALL)}
-              className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded px-3 py-2 text-sm"
-            >
-              <option value={ALL}>All providers</option>
-              {providers.map((p) => (
-                <option key={p} value={p}>
-                  {PROVIDER_LABELS[p]}
-                </option>
-              ))}
-            </select>
-            <fieldset className="flex border border-[var(--color-border)] rounded overflow-hidden">
-              {(["all", "hit", "miss"] as const).map((opt) => (
-                <button
-                  type="button"
-                  key={opt}
-                  onClick={() => setHitFilter(opt)}
-                  className={[
-                    "px-3 py-2 text-xs uppercase tracking-[0.2em]",
-                    hitFilter === opt
-                      ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                      : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]",
-                  ].join(" ")}
-                >
-                  {opt}
-                </button>
-              ))}
-            </fieldset>
-          </div>
-        </div>
+        </section>
+      ) : null}
 
-        <div className="dash-card overflow-x-auto">
-          <table className="w-full text-sm tabular min-w-[1100px]">
-            <thead>
-              <tr className="text-[10px] uppercase tracking-[0.3em] text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
-                <th className="text-left px-4 py-3">Query</th>
-                <th className="text-left px-4 py-3">Provider</th>
-                <th className="text-left px-4 py-3">Hit</th>
-                <th className="text-right px-4 py-3">Mention</th>
-                <th className="text-right px-4 py-3">Fuzzy</th>
-                <th className="text-right px-4 py-3">Embedding</th>
-                <th className="text-right px-4 py-3">Judge</th>
-                <th className="text-right px-4 py-3">Citations</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-12 text-[var(--color-text-muted)]">
-                    No queries match the current filters.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((row) => (
-                  <tr
-                    key={`${row.query_id}:${row.provider}`}
-                    className="border-t border-[var(--color-border)] hover:bg-white/3"
-                  >
-                    <td className="px-4 py-3 max-w-[420px]">
-                      <div className="line-clamp-2">{row.query_text ?? row.query_id}</div>
-                      <div className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-1">
-                        {row.query_id}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ background: PROVIDER_COLORS[row.provider] }}
-                        />
-                        {PROVIDER_LABELS[row.provider]}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <HitBadge row={row} />
-                        <IntentBadge intent={row.answer_intent} />
-                        <DeterministicAuditChip row={row} />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right">{formatNumber(row.mention_score)}</td>
-                    <td className="px-4 py-3 text-right">{formatNumber(row.fuzzy_score)}</td>
-                    <td className="px-4 py-3 text-right">{formatNumber(row.embedding_score)}</td>
-                    <td className="px-4 py-3 text-right">{formatNumber(row.judge_score)}</td>
-                    <td className="px-4 py-3 text-right">{row.citation_count}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <section className="space-y-4">
+        <SectionHeader
+          title="Provider breakdown"
+          subtitle="Per-engine visibility, intent, and sentiment"
+        />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {entries.map(([provider, m]) => (
+            <ProviderCard key={provider} provider={provider} metrics={m} />
+          ))}
         </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-9 xl:grid-cols-2">
+        <section className="space-y-4">
+          <SectionHeader
+            title="Share of voice"
+            subtitle="Brand mentions vs. declared competitors, all providers combined"
+          />
+          {voice ? (
+            <Card className="space-y-3.5 p-5">
+              {voice.map((entry) => (
+                <div key={entry.name}>
+                  <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                    <span className={entry.isTarget ? "font-semibold" : ""}>
+                      {entry.name}
+                      {entry.isTarget ? (
+                        <span className="ml-2 rounded-full border border-[#1d3a2a] bg-[#102318] px-1.5 py-px text-[10.5px] font-medium text-[var(--color-success)]">
+                          target
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="tabular text-[var(--color-text-secondary)]">
+                      {entry.mentions} · {formatPercent(entry.share)}
+                    </span>
+                  </div>
+                  <MeterBar
+                    value={entry.share}
+                    color={entry.isTarget ? "#45c486" : "#3a3a3a"}
+                  />
+                </div>
+              ))}
+            </Card>
+          ) : (
+            <EmptyState
+              title="No competitor data"
+              detail="This run predates competitor tracking or the product spec has no competitors list. Add competitors: [...] to the spec and re-run."
+            />
+          )}
+        </section>
+
+        <section className="space-y-4">
+          <SectionHeader
+            title="Top cited domains"
+            subtitle="Where providers sourced their answers"
+          />
+          {citationsQuery.data && citationsQuery.data.domains.length > 0 ? (
+            <Card className="space-y-3 p-5">
+              {citationsQuery.data.domains.slice(0, 10).map((domain) => {
+                const max = citationsQuery.data.domains[0]?.count ?? 1;
+                return (
+                  <div key={domain.domain}>
+                    <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                      <span className="truncate font-mono text-[12px]">
+                        {domain.domain}
+                      </span>
+                      <span className="tabular text-[var(--color-text-secondary)]">
+                        {domain.count}
+                      </span>
+                    </div>
+                    <MeterBar value={domain.count / max} color="#3291ff" />
+                  </div>
+                );
+              })}
+            </Card>
+          ) : (
+            <EmptyState
+              title="No citations recorded"
+              detail="No provider emitted source citations for this run."
+            />
+          )}
+        </section>
+      </div>
+
+      <section className="space-y-4">
+        <SectionHeader
+          title="Query results"
+          subtitle="Every scored response — click a row to inspect the answer"
+        />
+        {queriesQuery.data ? (
+          <QueryTable rows={queriesQuery.data.queries} />
+        ) : null}
       </section>
     </div>
   );
 }
 
-function isHit(row: QueryResultRow): boolean {
-  return row.hit_status === "hit" || row.hit_status === "true" || row.hit_status === "1";
+function ProviderCard({
+  provider,
+  metrics: m,
+}: {
+  provider: ProviderId;
+  metrics: AggregatedMetrics;
+}) {
+  const color = PROVIDER_COLORS[provider];
+  return (
+    <Card hover className="p-5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-[13.5px] font-semibold">
+          <ProviderDot color={color} />
+          {PROVIDER_LABELS[provider]}
+        </div>
+        <span className="text-[11.5px] text-[var(--color-text-muted)]">
+          {m.hitCount}/{m.totalQueries} hits
+        </span>
+      </div>
+
+      <div className="mt-4 flex items-baseline gap-2">
+        <span className="tabular text-[28px] font-semibold leading-none tracking-tight">
+          {formatPercent(m.hitRate)}
+        </span>
+        <span className="text-[11.5px] text-[var(--color-text-muted)]">
+          hit rate · CI {formatCI(m.hitRateCI) || "—"}
+        </span>
+      </div>
+      <MeterBar value={m.hitRate} color={color} className="mt-2" />
+
+      <dl className="mt-4 grid grid-cols-3 gap-x-3 gap-y-2.5 text-[12px]">
+        <MiniStat label="MRR" value={formatPercent(m.mrr)} />
+        <MiniStat label="SoV" value={formatPercent(m.mentionShareOfVoice)} />
+        <MiniStat label="Cite rate" value={formatPercent(m.citationRate)} />
+        <MiniStat label="Cite share" value={formatPercent(m.citationShare)} />
+        <MiniStat label="Latency" value={formatMs(m.avgLatencyMs)} />
+        <MiniStat
+          label="Errors"
+          value={formatPercent(m.errorRate, 0)}
+          danger={m.errorRate > 0.05}
+        />
+      </dl>
+
+      <div className="mt-4 space-y-2.5">
+        <div>
+          <div className="mb-1 flex justify-between text-[11px] text-[var(--color-text-muted)]">
+            <span>Answer intent</span>
+            <span className="tabular">
+              {formatPercent(m.intentDistribution.recommendation, 0)} rec
+            </span>
+          </div>
+          <StackedBar
+            segments={(
+              [
+                "recommendation",
+                "comparison",
+                "neutral_info",
+                "unknown",
+              ] as const
+            ).map((intent) => ({
+              value: m.intentDistribution[intent],
+              color: INTENT_COLORS[intent],
+              label: INTENT_LABELS[intent],
+            }))}
+          />
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-[11px] text-[var(--color-text-muted)]">
+            <span>Sentiment</span>
+            <span className="tabular">
+              {formatPercent(m.sentimentDistribution.positive, 0)} positive
+            </span>
+          </div>
+          <StackedBar
+            segments={(
+              ["positive", "neutral", "negative", "unscored"] as const
+            ).map((key) => ({
+              value: m.sentimentDistribution[key],
+              color: SENTIMENT_COLORS[key],
+              label: key,
+            }))}
+          />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  danger?: boolean;
+}) {
+  return (
+    <div>
+      <dt className="text-[10.5px] uppercase tracking-wide text-[var(--color-text-muted)]">
+        {label}
+      </dt>
+      <dd
+        className={`tabular mt-0.5 font-medium ${danger ? "text-[var(--color-danger)]" : ""}`}
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+type HitFilter = "all" | "hit" | "miss";
+
+function QueryTable({ rows }: { rows: QueryResultRow[] }) {
+  const [providerFilter, setProviderFilter] = useState<"all" | ProviderId>(
+    "all",
+  );
+  const [hitFilter, setHitFilter] = useState<HitFilter>("all");
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const providers = useMemo(
+    () => [...new Set(rows.map((row) => row.provider))],
+    [rows],
+  );
+  const filtered = rows.filter((row) => {
+    if (providerFilter !== "all" && row.provider !== providerFilter)
+      return false;
+    if (hitFilter === "hit" && row.hit_status !== "hit") return false;
+    if (hitFilter === "miss" && row.hit_status === "hit") return false;
+    return true;
+  });
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={providerFilter}
+          onChange={(e) =>
+            setProviderFilter(e.target.value as "all" | ProviderId)
+          }
+          className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12.5px] outline-none transition-colors focus:border-[var(--color-border-strong)]"
+        >
+          <option value="all">All providers</option>
+          {providers.map((p) => (
+            <option key={p} value={p}>
+              {PROVIDER_LABELS[p]}
+            </option>
+          ))}
+        </select>
+        <div className="flex rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5">
+          {(["all", "hit", "miss"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setHitFilter(f)}
+              className={`rounded-md px-2.5 py-1 text-[12px] font-medium capitalize transition-colors ${
+                hitFilter === f
+                  ? "bg-[var(--color-surface-3)] text-[var(--color-text)]"
+                  : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto text-[12px] text-[var(--color-text-muted)]">
+          {filtered.length} of {rows.length} responses
+        </span>
+      </div>
+
+      <Card className="overflow-x-auto">
+        <table className="w-full min-w-[900px] text-[13px]">
+          <thead>
+            <tr className="border-b border-[var(--color-border)] text-left text-[11.5px] font-medium text-[var(--color-text-muted)]">
+              <th className="w-8 px-3 py-2.5" />
+              <th className="px-3 py-2.5 font-medium">Query</th>
+              <th className="px-3 py-2.5 font-medium">Provider</th>
+              <th className="px-3 py-2.5 font-medium">Result</th>
+              <th className="px-3 py-2.5 font-medium">Rank</th>
+              <th className="px-3 py-2.5 font-medium">Intent</th>
+              <th className="px-3 py-2.5 font-medium">Sentiment</th>
+              <th className="px-3 py-2.5 text-right font-medium">Cites</th>
+              <th className="px-3 py-2.5 text-right font-medium">Latency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((row) => {
+              const key = `${row.query_id}:${row.provider}`;
+              const isOpen = expanded === key;
+              return (
+                <Fragment key={key}>
+                  <tr
+                    onClick={() => setExpanded(isOpen ? null : key)}
+                    className="cursor-pointer border-b border-[var(--color-border)] transition-colors last:border-b-0 hover:bg-[var(--color-surface-2)]"
+                  >
+                    <td className="px-3 py-2.5 text-[var(--color-text-muted)]">
+                      {isOpen ? (
+                        <ChevronDown size={14} />
+                      ) : (
+                        <ChevronRight size={14} />
+                      )}
+                    </td>
+                    <td
+                      className="max-w-[340px] truncate px-3 py-2.5"
+                      title={row.query_text ?? ""}
+                    >
+                      {row.query_text ?? "—"}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="flex items-center gap-1.5 text-[12.5px]">
+                        <ProviderDot color={PROVIDER_COLORS[row.provider]} />
+                        {PROVIDER_LABELS[row.provider]}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <HitBadge row={row} />
+                    </td>
+                    <td className="tabular px-3 py-2.5">
+                      {row.recommendation_rank !== null
+                        ? `#${row.recommendation_rank}`
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <IntentBadge intent={row.answer_intent} />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <SentimentBadge sentiment={row.sentiment} />
+                    </td>
+                    <td className="tabular px-3 py-2.5 text-right">
+                      {row.citation_count}
+                    </td>
+                    <td className="tabular px-3 py-2.5 text-right text-[var(--color-text-secondary)]">
+                      {formatMs(row.latency_ms)}
+                    </td>
+                  </tr>
+                  {isOpen ? (
+                    <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-2)] last:border-b-0">
+                      <td colSpan={9} className="px-5 py-4">
+                        <ExpandedRow row={row} />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}
+
+function ExpandedRow({ row }: { row: QueryResultRow }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 text-[12.5px] lg:grid-cols-3">
+      <div className="lg:col-span-2">
+        <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+          Response
+        </div>
+        <p className="max-h-44 overflow-y-auto whitespace-pre-wrap leading-relaxed text-[var(--color-text-secondary)]">
+          {row.response_text?.slice(0, 1600) ?? "—"}
+          {row.response_text && row.response_text.length > 1600 ? "…" : ""}
+        </p>
+      </div>
+      <div className="space-y-3">
+        {row.rank_evidence ? (
+          <div>
+            <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+              Judge evidence
+            </div>
+            <blockquote className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 italic leading-relaxed text-[var(--color-text-secondary)]">
+              “{row.rank_evidence}”
+            </blockquote>
+          </div>
+        ) : null}
+        {row.competitors_mentioned && row.competitors_mentioned.length > 0 ? (
+          <div>
+            <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
+              Competitors mentioned
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {row.competitors_mentioned.map((name) => (
+                <span
+                  key={name}
+                  className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-[11.5px]"
+                >
+                  {name}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="grid grid-cols-2 gap-2 text-[11.5px] text-[var(--color-text-muted)]">
+          <span>substring {row.mention_score ?? "—"}</span>
+          <span>fuzzy {row.fuzzy_score?.toFixed(2) ?? "—"}</span>
+          <span>embedding {row.embedding_score?.toFixed(2) ?? "—"}</span>
+          <span>judge {row.judge_score?.toFixed(2) ?? "—"}</span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function HitBadge({ row }: { row: QueryResultRow }) {
-  if (isHit(row)) {
-    const rank = row.recommendation_rank;
-    const showRank = rank !== null && rank !== undefined && rank > 0;
+  if (row.response_status !== "success" && row.response_status !== null) {
     return (
-      <span className="px-2 py-0.5 rounded text-[10px] uppercase tracking-widest bg-[var(--color-accent)]/15 text-[var(--color-accent)]">
-        hit
-        {showRank ? ` · rank ${rank}` : ""}
+      <span className="rounded-full border border-[#46191b] bg-[#270e0f] px-2 py-px text-[11px] font-medium text-[var(--color-danger)]">
+        {row.response_status}
       </span>
     );
   }
-  return (
-    <span className="px-2 py-0.5 rounded text-[10px] uppercase tracking-widest bg-white/5 text-[var(--color-text-muted)]">
+  return row.hit_status === "hit" ? (
+    <span className="rounded-full border border-[#1d3a2a] bg-[#102318] px-2 py-px text-[11px] font-medium text-[var(--color-success)]">
+      hit
+    </span>
+  ) : (
+    <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-2 py-px text-[11px] font-medium text-[var(--color-text-muted)]">
       miss
     </span>
   );
 }
 
-function IntentBadge({ intent }: { intent: AnswerIntent | null }) {
-  if (intent === null) return null;
-  const c = INTENT_COLORS[intent];
+function IntentBadge({ intent }: { intent: QueryResultRow["answer_intent"] }) {
+  if (!intent) return <span className="text-[var(--color-text-muted)]">—</span>;
   return (
-    <span
-      className={`inline-flex items-center px-1.5 py-0.5 text-[10px] rounded border tabular ${c.bg} ${c.text} ${c.border}`}
-      title={`Answer intent: ${intent}`}
-    >
-      {c.label}
+    <span className="inline-flex items-center gap-1.5 text-[12px]">
+      <span
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ background: INTENT_COLORS[intent] }}
+      />
+      {INTENT_LABELS[intent]}
     </span>
   );
 }
 
-function DeterministicAuditChip({ row }: { row: QueryResultRow }) {
-  const { deterministic_rank, deterministic_agrees_with_judge } = row;
-  if (deterministic_rank === null && deterministic_agrees_with_judge === null) {
-    return null;
-  }
-  const agreesGlyph =
-    deterministic_agrees_with_judge === true
-      ? "✓"
-      : deterministic_agrees_with_judge === false
-        ? "✗"
-        : "—";
-  const detRankLabel =
-    deterministic_rank !== null ? `det ${deterministic_rank}` : "det —";
-  return (
-    <span
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded bg-white/5 text-[var(--color-text-muted)] tabular"
-      title={`Deterministic audit — rank: ${
-        deterministic_rank ?? "—"
-      }, agrees with judge: ${
-        deterministic_agrees_with_judge === null
-          ? "n/a"
-          : deterministic_agrees_with_judge
-            ? "yes"
-            : "no"
-      }`}
-    >
-      <span>{detRankLabel}</span>
-      <span aria-hidden>·</span>
-      <span>{agreesGlyph}</span>
-    </span>
-  );
-}
-
-function IntentDistributionBar({
-  distribution,
+function SentimentBadge({
+  sentiment,
 }: {
-  distribution: {
-    recommendation: number;
-    comparison: number;
-    neutral_info: number;
-    unknown: number;
-  };
+  sentiment: QueryResultRow["sentiment"];
 }) {
-  const total =
-    distribution.recommendation +
-    distribution.comparison +
-    distribution.neutral_info +
-    distribution.unknown;
-  if (total <= 0) return null;
-  const segments: Array<{ key: AnswerIntent; value: number }> = [
-    { key: "recommendation", value: distribution.recommendation },
-    { key: "comparison", value: distribution.comparison },
-    { key: "neutral_info", value: distribution.neutral_info },
-    { key: "unknown", value: distribution.unknown },
-  ];
+  if (!sentiment)
+    return <span className="text-[var(--color-text-muted)]">—</span>;
+  const color = SENTIMENT_COLORS[sentiment];
   return (
-    <div className="space-y-1">
-      <div
-        className="flex h-1 w-full overflow-hidden rounded bg-white/5"
-        role="img"
-        aria-label="Answer intent distribution"
-      >
-        {segments.map(({ key, value }) => {
-          if (value <= 0) return null;
-          const pct = (value / total) * 100;
-          const c = INTENT_COLORS[key];
-          return (
-            <span
-              key={key}
-              className={c.bg.replace("/15", "/60")}
-              style={{ width: `${pct}%` }}
-              title={`${key}: ${(value * 100).toFixed(1)}%`}
-            />
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] uppercase tracking-widest text-[var(--color-text-muted)] tabular">
-        {segments.map(({ key, value }) => (
-          <span key={key} className="inline-flex items-center gap-1">
-            <span className={`h-1.5 w-1.5 rounded-full ${INTENT_COLORS[key].bg.replace("/15", "/60")}`} />
-            {INTENT_COLORS[key].label} {(value * 100).toFixed(0)}%
-          </span>
-        ))}
-      </div>
-    </div>
+    <span
+      className="inline-flex items-center gap-1.5 text-[12px]"
+      style={{ color }}
+    >
+      <span
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ background: color }}
+      />
+      {sentiment}
+    </span>
   );
 }

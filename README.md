@@ -1,5 +1,19 @@
 # geo-benchmark-utility
 
+Measure how visible your brand is in LLM answers — hit rate, semantic rank (MRR), competitor share of voice, citations, and sentiment across OpenAI, Anthropic, Google, Perplexity, xAI, and OpenRouter, with bootstrap confidence intervals and a local dashboard.
+
+![geobench dashboard overview](docs/screenshots/overview.png)
+
+## Dashboard
+
+`geobench dash` serves a local, read-only dashboard at `http://localhost:5173`.
+
+| | |
+|---|---|
+| ![Per-provider breakdown](docs/screenshots/run-detail.png) **Provider breakdown** — hit rate with 95% CI, MRR, SoV, citation rate/share, latency, errors, plus answer-intent and sentiment distributions per engine. | ![Share of voice](docs/screenshots/share-of-voice.png) **Share of voice & citations** — target vs. declared competitors across all providers, and the domains LLMs actually cite. |
+| ![Query drill-down](docs/screenshots/query-drilldown.png) **Query drill-down** — every scored response with rank, intent, and sentiment; expand a row to read the answer, the judge's evidence quote, and per-layer scores. | ![Trends](docs/screenshots/trends.png) **Trends** — per-provider movement over time for any metric, scoped to a single product so runs stay comparable. |
+| ![Compare runs](docs/screenshots/compare.png) **Run comparison** — baseline-vs-candidate deltas per provider, color-coded by whether the change is good. | *Screenshots use seeded demo data (`bun scripts/seed-demo-runs.ts`) — no API spend required to try the dashboard.* |
+
 ## Install
 
 ```bash
@@ -33,6 +47,14 @@ geobench dash
 geobench diff --run-id-1 <id1> --run-id-2 <id2>
 ```
 
+The dashboard shows per-provider hit rate / MRR / share of voice / citation metrics with 95% bootstrap CIs, competitor share-of-voice leaderboards, sentiment and intent distributions, top cited domains, quality advisories, multi-run trends, and run-vs-run diffs. Runs are indexed into `runs/index.db` automatically after `geobench bench`; backfill older runs with `geobench db reindex`.
+
+To explore the dashboard without spending API money, seed deterministic demo runs (clearly labeled, `demo-` prefixed):
+
+```bash
+bun scripts/seed-demo-runs.ts
+```
+
 ### Probe providers
 
 ```bash
@@ -48,6 +70,9 @@ geobench db migrate
 
 # Dry-run migrations
 geobench db migrate --dry-run
+
+# Rebuild the dashboard index from raw.jsonl artifacts (backfill old runs)
+geobench db reindex
 ```
 
 ## Configuration
@@ -71,6 +96,7 @@ aliases: ["Alias1", "Alias2"]
 romanizations: ["RomanizedAlias"]
 category: "product-category"
 description: "Brief product description"
+competitors: ["Rival A", "라이벌 B"] # required for industry-standard share of voice
 cited_domains: ["yourproduct.com"]
 target_languages: ["en", "ko"]
 target_audience: ["consumer"]
@@ -82,14 +108,19 @@ geobench reports two distinct metric systems that should not be conflated: **GEO
 
 ### GEO Operational Metrics
 
-These four metrics answer: *"How visible is the target product across LLM-generated responses?"*
+These metrics answer: *"How visible is the target product across LLM-generated responses?"*
 
 | Metric | Question it answers | Formula |
 |---|---|---|
-| Hit Rate | Was the target mentioned? | `#hits / total_queries` |
-| MRR | At what rank was the target recommended? | `(1/N) × Σ(1/rank_i)` (non-mentions = 0) |
-| Share of Voice | What fraction of cross-provider hits is mine? | `hits(p) / total_hits_all_providers` |
-| Citation Rate | Was my domain cited as a source? | `#queries_with_target_domain / total_queries` |
+| Hit Rate (± 95% CI) | Was the target mentioned? | `#hits / total_queries` |
+| MRR (± 95% CI) | At what rank was the target recommended? | `(1/N) × Σ(1/rank_i)` (non-mentions = 0) |
+| Share of Voice | Of all brand mentions (target + competitors), what fraction is mine? | `target_mentions / (target_mentions + competitor_mentions)` |
+| Provider Hit Share | What fraction of cross-provider hits comes from this provider? | `hits(p) / total_hits_all_providers` |
+| Citation Rate (± 95% CI) | Was my domain cited as a source? | `#queries_with_target_domain / total_queries` |
+| Citation Share | How much of the provider's citation budget do I own? | `target_citations / all_citations` |
+| Sentiment | How favorably am I mentioned? | judge-labeled `positive/neutral/negative` distribution |
+
+Rate metrics carry seeded 1,000-resample **bootstrap 95% confidence intervals** so single-run point estimates are never over-read (LLM answers are stochastic — see "Don't Measure Once", arXiv:2604.07585). Share of Voice requires a `competitors` list in the spec; runs without one get a `missing_competitor_set` quality advisory and report SoV as unknown (`null`), never 0.
 
 **MRR uses semantic-first judging**: gpt-4o LLM judge reads each response and assigns a semantic endorsement rank (with `answer_intent` ∈ recommendation/comparison/neutral_info/unknown). Evidence quotes must be exact substrings of the response (literal-match validation). A deterministic list parser runs in parallel as audit-only calibration (`deterministic_rank`, `deterministicAgreementRate`); it never overrides the judge. Read MRR alongside Hit Rate — MRR alone misleads when hits are rare.
 

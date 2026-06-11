@@ -1,217 +1,249 @@
-import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-
+  Card,
+  EmptyState,
+  LoadingPage,
+  ModeBadge,
+  SectionHeader,
+  StatusBadge,
+} from "../components/ui";
+import { overallMetrics } from "../lib/aggregate";
 import { api } from "../lib/api";
 import {
-  PROVIDER_COLORS,
-  PROVIDER_LABELS,
-  type ProviderId,
-  type RunDetailResponse,
-} from "../lib/types";
-import { formatDate, formatPercent, shortRunId } from "../lib/format";
-import { LoadingShimmer, StateMessage } from "../components/StateMessage";
+  formatDate,
+  formatPercent,
+  formatUsd,
+  shortRunId,
+} from "../lib/format";
+import type { ProviderId, RunDetailResponse } from "../lib/types";
+import { TrendChart } from "./Overview";
 
-type Metric = "hitRate" | "shareOfVoice" | "citationRate";
+const TREND_LIMIT = 24;
 
-const METRIC_OPTIONS: Array<{ id: Metric; label: string }> = [
-  { id: "hitRate", label: "Hit rate" },
-  { id: "shareOfVoice", label: "Share of voice" },
-  { id: "citationRate", label: "Citation rate" },
+type MetricKey = "hitRate" | "mrr" | "mentionShareOfVoice" | "citationRate";
+
+const METRIC_TABS: Array<{
+  key: MetricKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: "hitRate",
+    label: "Hit rate",
+    description: "Fraction of queries where the target brand was mentioned.",
+  },
+  {
+    key: "mrr",
+    label: "MRR",
+    description:
+      "Mean reciprocal rank of semantic endorsement — higher means recommended earlier and more decisively.",
+  },
+  {
+    key: "mentionShareOfVoice",
+    label: "Share of voice",
+    description:
+      "Target mentions / (target + competitor mentions). Requires a competitors list in the product spec.",
+  },
+  {
+    key: "citationRate",
+    label: "Citation rate",
+    description:
+      "Fraction of queries where a target domain was cited as a source.",
+  },
 ];
 
 export function Trend() {
-  const [metric, setMetric] = useState<Metric>("hitRate");
-  const [limit, setLimit] = useState(20);
-
   const runsQuery = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const runs = runsQuery.data?.runs ?? [];
-  const slice = useMemo(() => runs.slice(0, limit).slice().reverse(), [runs, limit]);
-
+  const products = useMemo(
+    () => [
+      ...new Set(runs.map((run) => run.product_name ?? "(untitled)")),
+    ],
+    [runs],
+  );
+  const [product, setProduct] = useState<string>("");
+  // mixing products in one trend is methodologically invalid — pin to one
+  const effectiveProduct = product || products[0] || "(untitled)";
+  const recentRuns = useMemo(
+    () =>
+      runs
+        .filter((run) => (run.product_name ?? "(untitled)") === effectiveProduct)
+        .slice(0, TREND_LIMIT)
+        .slice()
+        .reverse(),
+    [runs, effectiveProduct],
+  );
   const detailQueries = useQueries({
-    queries: slice.map((run) => ({
+    queries: recentRuns.map((run) => ({
       queryKey: ["run", run.run_id],
       queryFn: () => api.getRun(run.run_id),
+      enabled: recentRuns.length > 0,
     })),
   });
+  const [metric, setMetric] = useState<MetricKey>("hitRate");
 
-  if (runsQuery.isLoading) return <LoadingShimmer rows={3} />;
+  if (runsQuery.isLoading) return <LoadingPage />;
   if (runsQuery.isError) {
     return (
-      <StateMessage
+      <EmptyState
         tone="danger"
         title="Failed to load runs"
         detail={String((runsQuery.error as Error).message)}
       />
     );
   }
-  if (runs.length === 0) {
-    return <StateMessage title="No runs yet" detail="Trend chart will appear after the first run." />;
+  if (runs.length < 2) {
+    return (
+      <EmptyState
+        title="Not enough runs"
+        detail="Trends need at least two indexed runs. Run more benchmarks over time to see movement."
+      />
+    );
   }
 
   const details = detailQueries.map((q) => q.data);
   const providers = collectProviders(details);
-  const data = buildSeries(details, providers, metric);
+  const activeTab = METRIC_TABS.find((t) => t.key === metric);
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.4em] text-[var(--color-text-muted)] mb-2">
-            time-series
-          </div>
-          <h1 className="font-display text-4xl">Trend</h1>
-          <p className="text-sm text-[var(--color-text-muted)] mt-2">
-            How each provider tracks your product across runs.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <fieldset className="flex bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg overflow-hidden">
-            {METRIC_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setMetric(opt.id)}
-                className={[
-                  "px-4 py-2 text-xs uppercase tracking-[0.2em] transition-colors",
-                  metric === opt.id
-                    ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                    : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]",
-                ].join(" ")}
-              >
-                {opt.label}
-              </button>
+    <div className="fade-up space-y-9">
+      <section>
+        <h1 className="text-gradient text-[24px] font-semibold tracking-tight">
+          Trends
+        </h1>
+        <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+          Visibility movement across the last {recentRuns.length} runs of one
+          product, per provider.
+        </p>
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={effectiveProduct}
+            onChange={(e) => setProduct(e.target.value)}
+            className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12.5px] outline-none transition-colors focus:border-[var(--color-border-strong)]"
+          >
+            {products.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
             ))}
-          </fieldset>
-          <label className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[var(--color-text-muted)]">
-            window
-            <select
-              value={limit}
-              onChange={(e) => setLimit(Number(e.target.value))}
-              className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded px-2 py-1 text-[var(--color-text)]"
+          </select>
+          <span className="mx-1 h-4 w-px bg-[var(--color-border)]" />
+          {METRIC_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setMetric(tab.key)}
+              className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                metric === tab.key
+                  ? "border-[var(--color-border-strong)] bg-[var(--color-surface-2)] text-[var(--color-text)]"
+                  : "border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              }`}
             >
-              {[5, 10, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  last {n}
-                </option>
-              ))}
-            </select>
-          </label>
+              {tab.label}
+            </button>
+          ))}
         </div>
-      </header>
+        <Card className="p-5">
+          <p className="mb-4 text-[12.5px] text-[var(--color-text-muted)]">
+            {activeTab?.description}
+          </p>
+          <TrendChart
+            details={details}
+            providers={providers}
+            metric={metric}
+            height={380}
+          />
+        </Card>
+      </section>
 
-      <div className="dash-card p-6">
-        <div className="h-[480px]">
-          {data.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-sm text-[var(--color-text-muted)]">
-              Aggregating…
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data} margin={{ top: 10, right: 24, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="2 4" className="dash-grid-line" />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: "#8a93a6", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "#1f2638" }}
-                />
-                <YAxis
-                  tickFormatter={(v) => `${Math.round(v * 100)}%`}
-                  domain={[0, 1]}
-                  tick={{ fill: "#8a93a6", fontSize: 11 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "#1f2638" }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: "#0d111a",
-                    border: "1px solid #1f2638",
-                    borderRadius: 10,
-                    fontSize: 12,
-                  }}
-                  formatter={(value: number) => formatPercent(value)}
-                />
-                <Legend wrapperStyle={{ fontSize: 11, color: "#8a93a6" }} />
-                {providers.map((provider) => (
-                  <Line
-                    key={provider}
-                    type="monotone"
-                    dataKey={provider}
-                    name={PROVIDER_LABELS[provider]}
-                    stroke={PROVIDER_COLORS[provider]}
-                    strokeWidth={2}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 5 }}
-                    connectNulls
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-        {slice.map((run) => (
-          <div key={run.run_id} className="dash-card px-4 py-3 tabular">
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--color-text)]">{shortRunId(run.run_id)}</span>
-              <span className="text-[var(--color-text-muted)]">{formatDate(run.started_at)}</span>
-            </div>
-            <div className="text-[10px] uppercase tracking-widest text-[var(--color-text-muted)] mt-1">
-              {run.product_name ?? "—"} · {run.mode}
-            </div>
-          </div>
-        ))}
-      </div>
+      <section className="space-y-4">
+        <SectionHeader title="Runs in this window" subtitle="Newest first" />
+        <Card className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-[13px]">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] text-left text-[11.5px] font-medium text-[var(--color-text-muted)]">
+                <th className="px-4 py-2.5 font-medium">Run</th>
+                <th className="px-4 py-2.5 font-medium">Started</th>
+                <th className="px-4 py-2.5 font-medium">Mode · Status</th>
+                <th className="px-4 py-2.5 text-right font-medium">Hit rate</th>
+                <th className="px-4 py-2.5 text-right font-medium">MRR</th>
+                <th className="px-4 py-2.5 text-right font-medium">SoV</th>
+                <th className="px-4 py-2.5 text-right font-medium">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentRuns
+                .slice()
+                .reverse()
+                .map((run) => {
+                  const detail = details.find(
+                    (d) => d?.run.run_id === run.run_id,
+                  );
+                  const overall = detail
+                    ? overallMetrics(detail.metrics)
+                    : null;
+                  return (
+                    <tr
+                      key={run.run_id}
+                      className="border-b border-[var(--color-border)] transition-colors last:border-b-0 hover:bg-[var(--color-surface-2)]"
+                    >
+                      <td className="px-4 py-3">
+                        <Link
+                          to={`/run/${encodeURIComponent(run.run_id)}`}
+                          className="font-medium hover:underline"
+                        >
+                          {run.product_name ?? "Untitled"}
+                        </Link>
+                        <div className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                          {shortRunId(run.run_id)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-[var(--color-text-secondary)]">
+                        {formatDate(run.started_at)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="flex items-center gap-1.5">
+                          <ModeBadge mode={run.mode} />
+                          <StatusBadge status={run.status} />
+                        </span>
+                      </td>
+                      <td className="tabular px-4 py-3 text-right">
+                        {formatPercent(overall?.hitRate)}
+                      </td>
+                      <td className="tabular px-4 py-3 text-right">
+                        {formatPercent(overall?.mrr)}
+                      </td>
+                      <td className="tabular px-4 py-3 text-right">
+                        {formatPercent(overall?.mentionShareOfVoice)}
+                      </td>
+                      <td className="tabular px-4 py-3 text-right text-[var(--color-text-secondary)]">
+                        {formatUsd(run.total_cost_usd)}
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </Card>
+      </section>
     </div>
   );
 }
 
-function collectProviders(details: Array<RunDetailResponse | undefined>): ProviderId[] {
+function collectProviders(
+  details: Array<RunDetailResponse | undefined>,
+): ProviderId[] {
   const seen = new Set<ProviderId>();
   for (const detail of details) {
     if (!detail) continue;
-    for (const key of Object.keys(detail.metrics)) seen.add(key as ProviderId);
+    for (const key of Object.keys(detail.metrics)) {
+      seen.add(key as ProviderId);
+    }
   }
   return Array.from(seen);
-}
-
-type Point = { label: string; runId: string } & Partial<Record<ProviderId, number>>;
-
-function buildSeries(
-  details: Array<RunDetailResponse | undefined>,
-  providers: ProviderId[],
-  metric: Metric,
-): Point[] {
-  const points: Point[] = [];
-  for (const detail of details) {
-    if (!detail) continue;
-    const point: Point = {
-      label: shortDate(detail.run.started_at),
-      runId: detail.run.run_id,
-    };
-    for (const provider of providers) {
-      const m = detail.metrics[provider];
-      if (m) point[provider] = m[metric];
-    }
-    points.push(point);
-  }
-  return points;
-}
-
-function shortDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
-  return d.toLocaleDateString(undefined, { month: "short", day: "2-digit" });
 }

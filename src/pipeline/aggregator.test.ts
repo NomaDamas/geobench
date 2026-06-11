@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { aggregateRun, compareRuns } from "./aggregator";
 
-function setupDb(): Database {
+function setupDb(options: { citationsTable?: boolean } = {}): Database {
   const db = new Database(":memory:");
   db.run(`CREATE TABLE query_results (
     run_id TEXT NOT NULL,
@@ -15,8 +15,23 @@ function setupDb(): Database {
     citation_count INTEGER NOT NULL DEFAULT 0,
     answer_intent TEXT,
     deterministic_agrees_with_judge INTEGER,
+    sentiment TEXT,
+    competitors_mentioned TEXT,
+    latency_ms INTEGER,
+    response_status TEXT,
     PRIMARY KEY (run_id, query_id, provider)
   )`);
+  if (options.citationsTable !== false) {
+    db.run(`CREATE TABLE citations (
+      run_id TEXT NOT NULL,
+      query_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      url TEXT,
+      domain TEXT,
+      title TEXT,
+      cited_text TEXT
+    )`);
+  }
   return db;
 }
 
@@ -27,6 +42,10 @@ type QueryResultSeed = {
   citationCount: number;
   answer_intent: string | null;
   deterministic_agrees_with_judge: number | null;
+  sentiment?: string | null;
+  competitorsMentioned?: string[] | null;
+  latencyMs?: number | null;
+  responseStatus?: string | null;
 };
 
 function insertRows(
@@ -37,7 +56,7 @@ function insertRows(
 ): void {
   for (const [index, row] of rows.entries()) {
     db.run(
-      "INSERT INTO query_results (run_id, query_id, provider, hit_status, recommendation_rank, rank_source, citation_count, answer_intent, deterministic_agrees_with_judge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO query_results (run_id, query_id, provider, hit_status, recommendation_rank, rank_source, citation_count, answer_intent, deterministic_agrees_with_judge, sentiment, competitors_mentioned, latency_ms, response_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         runId,
         `q${index}`,
@@ -48,9 +67,40 @@ function insertRows(
         row.citationCount,
         row.answer_intent,
         row.deterministic_agrees_with_judge,
+        row.sentiment ?? null,
+        row.competitorsMentioned === undefined ||
+        row.competitorsMentioned === null
+          ? null
+          : JSON.stringify(row.competitorsMentioned),
+        row.latencyMs ?? null,
+        row.responseStatus ?? "success",
       ],
     );
   }
+}
+
+function hitSeed(overrides: Partial<QueryResultSeed> = {}): QueryResultSeed {
+  return {
+    hitStatus: "hit",
+    recommendationRank: 1,
+    rankSource: "judge",
+    citationCount: 1,
+    answer_intent: "recommendation",
+    deterministic_agrees_with_judge: 1,
+    ...overrides,
+  };
+}
+
+function missSeed(overrides: Partial<QueryResultSeed> = {}): QueryResultSeed {
+  return {
+    hitStatus: "miss",
+    recommendationRank: null,
+    rankSource: null,
+    citationCount: 0,
+    answer_intent: "unknown",
+    deterministic_agrees_with_judge: null,
+    ...overrides,
+  };
 }
 
 describe("aggregateRun", () => {
@@ -226,10 +276,7 @@ describe("aggregateRun", () => {
       neutral_info: 1 / 5,
       unknown: 1 / 5,
     });
-    expect(metrics.openai.deterministicAgreementRate).toBeCloseTo(
-      2 / 3,
-      6,
-    );
+    expect(metrics.openai.deterministicAgreementRate).toBeCloseTo(2 / 3, 6);
     db.close();
   });
 
@@ -409,10 +456,7 @@ describe("aggregateRun", () => {
       6,
     );
     expect(metrics.openai.intentDistribution.comparison).toBeCloseTo(0.25, 6);
-    expect(metrics.openai.intentDistribution.neutral_info).toBeCloseTo(
-      0.25,
-      6,
-    );
+    expect(metrics.openai.intentDistribution.neutral_info).toBeCloseTo(0.25, 6);
     expect(metrics.openai.intentDistribution.unknown).toBeCloseTo(0.25, 6);
 
     const sum =
@@ -479,6 +523,143 @@ describe("aggregateRun", () => {
   });
 });
 
+describe("aggregateRun extended metrics", () => {
+  test("bootstrap CIs bracket their point estimates and are deterministic", async () => {
+    const db = setupDb();
+    insertRows(db, "run-1", "openai", [
+      hitSeed(),
+      hitSeed({ recommendationRank: 2 }),
+      missSeed(),
+      hitSeed({ recommendationRank: 3, citationCount: 0 }),
+      missSeed(),
+      missSeed(),
+    ]);
+
+    const first = await aggregateRun("run-1", db);
+    const second = await aggregateRun("run-1", db);
+    const m = first.openai;
+
+    expect(m.hitRateCI).not.toBeNull();
+    expect(m.mrrCI).not.toBeNull();
+    expect(m.citationRateCI).not.toBeNull();
+    if (!m.hitRateCI || !m.mrrCI || !m.citationRateCI) {
+      throw new Error("unreachable");
+    }
+    expect(m.hitRateCI.lo).toBeLessThanOrEqual(m.hitRate);
+    expect(m.hitRateCI.hi).toBeGreaterThanOrEqual(m.hitRate);
+    expect(m.mrrCI.lo).toBeLessThanOrEqual(m.mrr);
+    expect(m.mrrCI.hi).toBeGreaterThanOrEqual(m.mrr);
+    expect(m.citationRateCI.lo).toBeLessThanOrEqual(m.citationRate);
+    expect(m.citationRateCI.hi).toBeGreaterThanOrEqual(m.citationRate);
+    expect(second.openai.hitRateCI).toEqual(m.hitRateCI);
+    db.close();
+  });
+
+  test("computes competitor share of voice from competitors_mentioned", async () => {
+    const db = setupDb();
+    insertRows(db, "run-1", "openai", [
+      hitSeed({ competitorsMentioned: ["아이폰 16"] }),
+      hitSeed({ competitorsMentioned: [] }),
+      missSeed({ competitorsMentioned: ["아이폰 16", "Pixel 10"] }),
+    ]);
+
+    const metrics = await aggregateRun("run-1", db, { targetName: "갤럭시" });
+    const m = metrics.openai;
+
+    // voice: target 2, 아이폰 16 → 2, Pixel 10 → 1, total 5
+    expect(m.mentionShareOfVoice).toBeCloseTo(0.4, 10);
+    expect(m.shareOfVoiceBreakdown).not.toBeNull();
+    if (!m.shareOfVoiceBreakdown) throw new Error("unreachable");
+    const target = m.shareOfVoiceBreakdown.find((e) => e.isTarget);
+    const iphone = m.shareOfVoiceBreakdown.find((e) => e.name === "아이폰 16");
+    const pixel = m.shareOfVoiceBreakdown.find((e) => e.name === "Pixel 10");
+    expect(target).toEqual({
+      name: "갤럭시",
+      mentions: 2,
+      share: 0.4,
+      isTarget: true,
+    });
+    expect(iphone?.mentions).toBe(2);
+    expect(iphone?.share).toBeCloseTo(0.4, 10);
+    expect(pixel?.mentions).toBe(1);
+    expect(pixel?.share).toBeCloseTo(0.2, 10);
+    db.close();
+  });
+
+  test("mentionShareOfVoice is null when competitor data was never recorded", async () => {
+    const db = setupDb();
+    insertRows(db, "run-1", "openai", [hitSeed(), missSeed()]);
+
+    const metrics = await aggregateRun("run-1", db);
+
+    expect(metrics.openai.mentionShareOfVoice).toBeNull();
+    expect(metrics.openai.shareOfVoiceBreakdown).toBeNull();
+    db.close();
+  });
+
+  test("computes citationShare from the citations table", async () => {
+    const db = setupDb();
+    // 2 target citations (citation_count) out of 4 total citations
+    insertRows(db, "run-1", "openai", [
+      hitSeed({ citationCount: 2 }),
+      missSeed(),
+    ]);
+    for (const domain of [
+      "samsung.com",
+      "samsung.com",
+      "apple.com",
+      "blog.example",
+    ]) {
+      db.run(
+        "INSERT INTO citations (run_id, query_id, provider, url, domain, title, cited_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ["run-1", "q0", "openai", `https://${domain}/x`, domain, null, null],
+      );
+    }
+
+    const metrics = await aggregateRun("run-1", db);
+
+    expect(metrics.openai.citationShare).toBeCloseTo(0.5, 10);
+    db.close();
+  });
+
+  test("citationShare is null when the citations table is absent or empty", async () => {
+    const noTable = setupDb({ citationsTable: false });
+    insertRows(noTable, "run-1", "openai", [hitSeed()]);
+    const withoutTable = await aggregateRun("run-1", noTable);
+    expect(withoutTable.openai.citationShare).toBeNull();
+    noTable.close();
+
+    const emptyTable = setupDb();
+    insertRows(emptyTable, "run-1", "openai", [hitSeed()]);
+    const withEmptyTable = await aggregateRun("run-1", emptyTable);
+    expect(withEmptyTable.openai.citationShare).toBeNull();
+    emptyTable.close();
+  });
+
+  test("computes sentiment distribution, error rate, and average latency", async () => {
+    const db = setupDb();
+    insertRows(db, "run-1", "openai", [
+      hitSeed({ sentiment: "positive", latencyMs: 100 }),
+      hitSeed({ sentiment: "negative", latencyMs: 300 }),
+      missSeed({ responseStatus: "error", latencyMs: null }),
+      missSeed({ sentiment: "neutral", latencyMs: 200 }),
+    ]);
+
+    const metrics = await aggregateRun("run-1", db);
+    const m = metrics.openai;
+
+    expect(m.sentimentDistribution).toEqual({
+      positive: 0.25,
+      neutral: 0.25,
+      negative: 0.25,
+      unscored: 0.25,
+    });
+    expect(m.errorRate).toBeCloseTo(0.25, 10);
+    expect(m.avgLatencyMs).toBeCloseTo(200, 10);
+    db.close();
+  });
+});
+
 describe("compareRuns", () => {
   test("computes deltas between two runs", async () => {
     const db = setupDb();
@@ -534,6 +715,30 @@ describe("compareRuns", () => {
     expect(comparison.openai.runId2.judgedHitRate).toBeCloseTo(0.5, 10);
     expect(comparison.openai.delta.judgedHitRate).toBe(0);
     expect(comparison.openai.delta.hitCount).toBe(1);
+    db.close();
+  });
+
+  test("delta nulls out non-comparable fields (CIs, breakdown) and subtracts nullables", async () => {
+    const db = setupDb();
+    insertRows(db, "run-1", "openai", [
+      hitSeed({ competitorsMentioned: ["아이폰 16"], latencyMs: 100 }),
+      missSeed({ latencyMs: 300 }),
+    ]);
+    insertRows(db, "run-2", "openai", [
+      hitSeed({ competitorsMentioned: [], latencyMs: 400 }),
+      hitSeed({ competitorsMentioned: [], latencyMs: 200 }),
+    ]);
+
+    const comparison = await compareRuns("run-1", "run-2", db);
+    const delta = comparison.openai.delta;
+
+    expect(delta.hitRateCI).toBeNull();
+    expect(delta.mrrCI).toBeNull();
+    expect(delta.citationRateCI).toBeNull();
+    expect(delta.shareOfVoiceBreakdown).toBeNull();
+    // run-1: target 1 / (1+1) = 0.5; run-2: target 2 / 2 = 1.0
+    expect(delta.mentionShareOfVoice).toBeCloseTo(0.5, 10);
+    expect(delta.avgLatencyMs).toBeCloseTo(100, 10);
     db.close();
   });
 });

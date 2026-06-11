@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "latest",
+    "@fontsource-variable/inter": "^5.2.8",
     "@tailwindcss/vite": "latest",
     "@tanstack/react-query": "latest",
     "@types/bun": "latest",
@@ -36,6 +37,7 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
+    "lucide-react": "^1.17.0",
     "react": "latest",
     "react-dom": "latest",
     "react-router-dom": "latest",

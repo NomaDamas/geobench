@@ -3,6 +3,11 @@ aliases: ["K Skill", "케이스킬"]
 romanizations: ["KSkill"]
 category: "AI agent skills"
 description: "A collection of Korean real-life skills for AI coding agents"
+competitors:
+  - "Zapier"
+  - "n8n"
+  - "LangChain"
+  - "AutoGPT"
 cited_domains:
   - "nomadamas.org"
   - "github.com/NomaDamas"

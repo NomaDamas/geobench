@@ -157,19 +157,48 @@ The smartphone failure case above has `deterministic_rank=1` (the historically w
 
 ### A.3 Share of Voice (SOV)
 
+geobench reports **two distinct share-of-voice numbers**. They answer different questions and must not be conflated.
+
+#### A.3.1 Mention Share of Voice (industry-standard, competitor-relative)
+
+**Definition.** Within one provider's responses, the target's share of all brand mentions (target + competitors).
+
+```
+mentionShareOfVoice(provider) = target_mention_queries
+                              / (target_mention_queries + Σ_c competitor_mention_queries(c))
+```
+
+This matches how the GEO industry (Profound, Otterly, Peec, Semrush AI Toolkit, 젠랭크 등) and the academic literature define share of voice: *of all the brand voice in AI answers, how much belongs to me?*
+
+**Requirements.** The product spec must declare a `competitors: [...]` list. Competitor mentions are detected with conservative substring matching only (`src/scoring/competitors.ts`) — no fuzzy or embedding layers — so the denominator never inflates with speculative matches. Each record stores `competitors_mentioned` (JSON array); records written before competitor tracking exist have `NULL` and the metric reports `null` (unknown), never `0`.
+
+**Breakdown.** `shareOfVoiceBreakdown` lists every voice (target first, competitors sorted by mentions) with absolute mention counts and shares — this is the "who is winning the conversation" leaderboard.
+
+**Caveats.** Competitor detection is substring-only, so a competitor referred to only by nickname or implicitly ("Apple's latest flagship") is missed; declared competitor aliases should cover common surface forms. SOV says nothing about *how favorably* anyone was mentioned — read it alongside MRR and sentiment.
+
+#### A.3.2 Provider Hit Share (legacy `shareOfVoice` field)
+
 **Definition.** Fraction of total cross-provider hits attributed to a given provider.
 
 ```
-SOV(provider) = hits(provider) / total_hits_across_all_providers
+shareOfVoice(provider) = hits(provider) / total_hits_across_all_providers
 ```
 
-**What it answers.** "Relative to other providers in this run, how much of the brand's total LLM exposure comes from this provider?" It's a competitive distribution metric, not an absolute one.
+**What it answers.** "Relative to other providers in this run, how much of the brand's total LLM exposure comes from this provider?" It's a *provider distribution* metric — useful for spotting which engine your brand is weakest on — but it is **not** share of voice in the industry sense, which is why the dashboard labels it "provider hit share".
 
-**Important constraint.** SOV is only meaningful when comparing providers within a single run against the same query set. Cross-run SOV comparisons are invalid unless the query sets are identical.
+**Important constraint.** Only meaningful when comparing providers within a single run against the same query set. If total hits are 0, it is 0 for all providers.
 
-**Edge cases.** If `total_hits_across_all_providers` is 0 (no provider mentioned the target in any query), SOV is 0 for all providers.
+**Implementation.** `src/pipeline/aggregator.ts` — `mentionShareOfVoice`, `shareOfVoiceBreakdown`, and `shareOfVoice` fields in `AggregatedMetrics`.
 
-**Implementation.** `src/pipeline/aggregator.ts` — `shareOfVoice` field in `AggregatedMetrics`.
+---
+
+### A.3.3 Statistical uncertainty (bootstrap CIs)
+
+A single benchmark run is one sample from a stochastic process; LLM answers shift across runs, paraphrases, and time ("Don't Measure Once", arXiv:2604.07585). geobench therefore attaches **95% bootstrap confidence intervals** to the rate metrics:
+
+- `hitRateCI`, `mrrCI`, `citationRateCI` — percentile-method bootstrap over query-level values (1,000 resamples, seeded per `run:provider:metric` so reports are reproducible). Implementation: `src/pipeline/stats.ts`.
+
+Read them as "how much could this number move if I had drawn a different query sample of the same size?" Wide intervals (always the case under ~30 queries) mean provider-vs-provider differences are probably noise — the `low_query_count` advisory fires for exactly this reason. The CIs capture query-sampling noise only; they do not capture decoding stochasticity across repeated shots (use monitoring mode with `--shots` for that) or temporal drift.
 
 ---
 
@@ -188,6 +217,22 @@ Citation Rate = queries_with_target_domain_cited / total_queries
 **Domain matching.** Citation scoring uses NFC normalization, lowercase, and `www.` stripping (matching the normalization in `src/scoring/citations.ts:normalizeDomain`). Subdomains are preserved — `news.example.com` does not match `example.com`.
 
 **Implementation.** `src/scoring/citations.ts` (`scoreCitations`) + `src/pipeline/aggregator.ts` — `citationRate` field in `AggregatedMetrics`.
+
+#### A.4.1 Citation Share (cross-provider normalization)
+
+Raw citation rate is **not comparable across providers**: engines differ wildly in citation breadth (Perplexity routinely cites 8–12 sources per answer; ChatGPT often 2–4), so a 30% citation rate means very different things on each. Research on citation absorption (arXiv:2604.25707) shows breadth and influence diverge by platform.
+
+```
+citationShare(provider) = Σ target_citations / Σ all_citations_emitted_by_provider
+```
+
+`citationShare` divides the target's citations by *everything* the provider cited, normalizing away breadth. It is `null` (unknown) when the provider emitted no citations at all — never silently 0. Use `citationRate` for "how often am I cited?", `citationShare` for "how much of the provider's citation budget do I own?", and compare providers only on the latter.
+
+**Implementation.** `src/pipeline/aggregator.ts` — `citationShare` (reads the `citations` table populated by the indexer).
+
+#### A.4.2 Sentiment distribution
+
+When the judge runs, it labels target sentiment (`positive` / `neutral` / `negative`); the aggregator reports the distribution per provider including the `unscored` remainder. Mention without favorable sentiment is not a GEO win — a high hit rate with negative sentiment is a brand-risk signal, which is why every commercial GEO monitor (Profound, Otterly, Peec, HubSpot AEO) reports sentiment next to visibility.
 
 ---
 
