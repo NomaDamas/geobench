@@ -13,6 +13,7 @@ import {
   extractOpenAIText,
   mapOpenAIError,
   openaiAdapter,
+  resolveOpenAIClientOptions,
 } from "./openai";
 
 const FIXTURE_DIR = join(
@@ -184,5 +185,55 @@ describe("openaiAdapter type contract", () => {
     const adapter: ProviderAdapter = openaiAdapter;
     expect(typeof adapter).toBe("function");
     expect(adapter.length).toBe(2);
+  });
+});
+
+describe("resolveOpenAIClientOptions", () => {
+  test("explicit provider config wins over environment", () => {
+    const options = resolveOpenAIClientOptions(
+      { api_key: "cfg-key", base_url: "https://cfg.example/v1" },
+      { OPENAI_API_KEY: "env-key", OPENAI_BASE_URL: "https://env.example/v1" },
+    );
+    expect(options.apiKey).toBe("cfg-key");
+    expect(options.baseURL).toBe("https://cfg.example/v1");
+  });
+
+  test("falls back to OPENAI_API_KEY and OPENAI_BASE_URL from the environment", () => {
+    const options = resolveOpenAIClientOptions(
+      {},
+      { OPENAI_API_KEY: "env-key", OPENAI_BASE_URL: "https://env.example/v1" },
+    );
+    expect(options.apiKey).toBe("env-key");
+    expect(options.baseURL).toBe("https://env.example/v1");
+  });
+
+  test("mixes config API key with environment base URL (synthesizer path)", () => {
+    const options = resolveOpenAIClientOptions(
+      { api_key: "cfg-key" },
+      { OPENAI_BASE_URL: "https://env.example/v1" },
+    );
+    expect(options.apiKey).toBe("cfg-key");
+    expect(options.baseURL).toBe("https://env.example/v1");
+    expect(options.enableWebSearch).toBe(false);
+  });
+
+  test("enables web search only when no base URL override is in effect", () => {
+    expect(resolveOpenAIClientOptions({}, {}).enableWebSearch).toBe(true);
+    expect(
+      resolveOpenAIClientOptions(
+        {},
+        { OPENAI_BASE_URL: "https://env.example/v1" },
+      ).enableWebSearch,
+    ).toBe(false);
+    expect(
+      resolveOpenAIClientOptions({ base_url: "https://cfg.example/v1" }, {})
+        .enableWebSearch,
+    ).toBe(false);
+  });
+
+  test("omits absent values instead of returning undefined properties", () => {
+    const options = resolveOpenAIClientOptions({}, {});
+    expect("apiKey" in options).toBe(false);
+    expect("baseURL" in options).toBe(false);
   });
 });

@@ -86,6 +86,8 @@ Copy `.env.example` to `.env` and fill in your API keys:
 - `XAI_API_KEY` — xAI Grok
 - `OPENROUTER_API_KEY` — OpenRouter (covers Groq, Together, Mistral)
 
+Optionally, `OPENAI_BASE_URL` routes all internal "openai" calls (query synthesis, rank judge, mention judge, spec profiler) through an OpenAI-compatible gateway such as OpenRouter or LiteLLM — set it together with `OPENAI_API_KEY` for that gateway, and override the internal model names via `GEOBENCH_SYNTHESIZER_MODEL`, `GEOBENCH_RANK_MODEL`, and `GEOBENCH_JUDGE_MODEL` if your gateway uses prefixed model ids (e.g. `openai/gpt-5.4`). When a base URL override is active, the OpenAI-proprietary `web_search_preview` tool is disabled automatically, since compatible gateways generally reject it.
+
 ## Product Spec
 
 Create a YAML product spec (see `fixtures/sample.yaml` for a Korean example):

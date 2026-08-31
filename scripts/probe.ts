@@ -17,6 +17,7 @@ import { xai } from "@ai-sdk/xai";
 import { generateText } from "ai";
 
 import { type AppConfig, loadConfig } from "../src/config/loader";
+import { resolveOpenAIClientOptions } from "../src/providers/openai";
 import type { ProviderId } from "../src/types/provider-id";
 
 const TEST_PROMPT =
@@ -157,12 +158,29 @@ const providerProbes: ProviderProbe[] = [
     notes:
       "OpenAI Responses API attaches annotations[] on each output content item; the SDK normalizes these into result.sources[].",
     invoke: async () => {
+      const clientOptions = resolveOpenAIClientOptions({});
+      const provider =
+        clientOptions.apiKey !== undefined ||
+        clientOptions.baseURL !== undefined
+          ? createOpenAI({
+              ...(clientOptions.apiKey !== undefined
+                ? { apiKey: clientOptions.apiKey }
+                : {}),
+              ...(clientOptions.baseURL !== undefined
+                ? { baseURL: clientOptions.baseURL }
+                : {}),
+            })
+          : openai;
       return await generateText({
-        model: openai.responses("gpt-4o-mini"),
+        model: provider.responses("gpt-4o-mini"),
         prompt: TEST_PROMPT,
-        tools: {
-          web_search_preview: openai.tools.webSearchPreview(),
-        },
+        ...(clientOptions.enableWebSearch
+          ? {
+              tools: {
+                web_search_preview: provider.tools.webSearchPreview(),
+              },
+            }
+          : {}),
       });
     },
   },
