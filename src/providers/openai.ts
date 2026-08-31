@@ -4,7 +4,12 @@ import { createOpenAI, openai as defaultOpenai } from "@ai-sdk/openai";
 import { APICallError, generateText } from "ai";
 
 import { ProviderError, RateLimitError } from "../errors";
-import type { Citation, ProviderAdapter, ProviderResponse } from "../types";
+import type {
+  Citation,
+  ProviderAdapter,
+  ProviderConfig,
+  ProviderResponse,
+} from "../types";
 
 const REFUSAL_PATTERNS: ReadonlyArray<RegExp> = [
   /I can't/i,
@@ -208,13 +213,48 @@ function tokenCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+export type OpenAIClientOptions = {
+  apiKey?: string;
+  baseURL?: string;
+  enableWebSearch: boolean;
+};
+
+/**
+ * Resolves the effective OpenAI client options for a call.
+ *
+ * Explicit provider config wins; otherwise OPENAI_API_KEY / OPENAI_BASE_URL
+ * from the environment apply, which lets every internal "openai" call
+ * (query synthesis, rank judge, mention judge, spec profiler) route
+ * through an OpenAI-compatible gateway such as OpenRouter or LiteLLM.
+ *
+ * The web_search_preview tool is an OpenAI-proprietary Responses API
+ * feature that compatible gateways generally reject, so it is only
+ * enabled when no base URL override is in effect (i.e. when talking to
+ * api.openai.com directly).
+ */
+export function resolveOpenAIClientOptions(
+  config: Pick<ProviderConfig, "api_key" | "base_url">,
+  env: Record<string, string | undefined> = process.env,
+): OpenAIClientOptions {
+  const apiKey = config.api_key ?? env.OPENAI_API_KEY;
+  const baseURL = config.base_url ?? env.OPENAI_BASE_URL;
+  return {
+    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...(baseURL !== undefined ? { baseURL } : {}),
+    enableWebSearch: baseURL === undefined,
+  };
+}
+
 export const openaiAdapter: ProviderAdapter = async (query, config) => {
+  const clientOptions = resolveOpenAIClientOptions(config);
   const provider =
-    config.api_key !== undefined || config.base_url !== undefined
+    clientOptions.apiKey !== undefined || clientOptions.baseURL !== undefined
       ? createOpenAI({
-          ...(config.api_key !== undefined ? { apiKey: config.api_key } : {}),
-          ...(config.base_url !== undefined
-            ? { baseURL: config.base_url }
+          ...(clientOptions.apiKey !== undefined
+            ? { apiKey: clientOptions.apiKey }
+            : {}),
+          ...(clientOptions.baseURL !== undefined
+            ? { baseURL: clientOptions.baseURL }
             : {}),
         })
       : defaultOpenai;
@@ -228,7 +268,9 @@ export const openaiAdapter: ProviderAdapter = async (query, config) => {
       ...(config.systemPrompt !== undefined
         ? { system: config.systemPrompt }
         : {}),
-      tools: { web_search: provider.tools.webSearchPreview({}) },
+      ...(clientOptions.enableWebSearch
+        ? { tools: { web_search: provider.tools.webSearchPreview({}) } }
+        : {}),
       ...(config.timeout_ms !== undefined
         ? { abortSignal: AbortSignal.timeout(config.timeout_ms) }
         : {}),
